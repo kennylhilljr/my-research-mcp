@@ -4,7 +4,7 @@ import asyncio
 import json
 import re
 import sqlite3
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -502,3 +502,58 @@ class StateStore:
             # Reached only after the commit, so a failed write removes nothing.
             # sdd: FR-HLTH-01.2
             del self._calls[: len(batch)]
+
+
+@dataclass(frozen=True)
+class OutboxRow:
+    """One review event waiting in ``cache.db`` to be copied to ``state.db``."""
+
+    outbox_id: int
+    ts: datetime
+    kind: str
+    payload: JsonValue
+
+
+class CacheStore:
+    """Typed access to ``cache.db``."""
+
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    async def outbox_drain(self, limit: int) -> list[OutboxRow]:
+        """Return the oldest waiting events. They stay until ``outbox_delete`` removes them.
+
+        Args:
+            limit: The most events to return.
+
+        Returns:
+            The events in the order they were written.
+
+        Raises:
+            ValueError: The limit is negative.
+        """
+        if limit < 0:
+            raise ValueError(f"limit must not be negative, got {limit}")
+        async with self.db.read() as conn:
+            # sdd: FR-CACHE-34.1
+            rows = await conn.execute_fetchall(
+                "SELECT outbox_id, ts, kind, payload_json FROM outbox ORDER BY outbox_id LIMIT ?",
+                (limit,),
+            )
+        return [
+            OutboxRow(outbox_id, datetime.fromisoformat(ts), kind, json.loads(payload))
+            for outbox_id, ts, kind, payload in rows
+        ]
+
+    async def outbox_delete(self, outbox_ids: Sequence[int]) -> None:
+        """Delete copied events in one transaction. An ID that is not there is ignored.
+
+        Args:
+            outbox_ids: The IDs of the events that were copied.
+        """
+        async with self.db.write() as conn:
+            # sdd: FR-CACHE-34.2
+            await conn.executemany(
+                "DELETE FROM outbox WHERE outbox_id = ?",
+                [(outbox_id,) for outbox_id in outbox_ids],
+            )
