@@ -51,7 +51,7 @@ def store(db: Database) -> StateStore:
 
 
 async def test_FR_PLAT_01_1_new_times_replace_the_earlier_ones(db: Database) -> None:
-    """AT-PLAT-01: the latest saved times of each job come back, also after a reopen."""
+    """AT-PLAT-76: the latest saved times of each job come back, also after a reopen."""
     store = StateStore(db)
     await store.schedule_set("backup", START, LATER)
     await store.schedule_set("digest", START, START)
@@ -65,7 +65,7 @@ async def test_FR_PLAT_01_1_new_times_replace_the_earlier_ones(db: Database) -> 
 
 
 async def test_FR_PLAT_01_1_a_job_that_has_not_run_has_no_last_run(store: StateStore) -> None:
-    """AT-PLAT-01: a missing last run replaces an earlier one rather than keeping it."""
+    """AT-PLAT-76: a missing last run replaces an earlier one rather than keeping it."""
     await store.schedule_set("backup", START, LATER)
     await store.schedule_set("backup", None, START)
 
@@ -76,7 +76,7 @@ async def test_FR_PLAT_01_1_a_job_that_has_not_run_has_no_last_run(store: StateS
 async def test_FR_PLAT_01_1_a_time_without_a_zone_is_refused(
     store: StateStore, position: int
 ) -> None:
-    """AT-PLAT-01: a refused save leaves the earlier times."""
+    """AT-PLAT-76: a refused save leaves the earlier times."""
     await store.schedule_set("backup", START, LATER)
     times = [LATER, LATER]
     times[position] = LATER.replace(tzinfo=None)
@@ -88,7 +88,7 @@ async def test_FR_PLAT_01_1_a_time_without_a_zone_is_refused(
 
 
 async def test_FR_PLAT_01_2_job_with_no_saved_times_is_none(store: StateStore) -> None:
-    """AT-PLAT-01: another job's times are not returned."""
+    """AT-PLAT-76: another job's times are not returned."""
     await store.schedule_set("backup", START, LATER)
 
     assert await store.schedule_get("digest") is None
