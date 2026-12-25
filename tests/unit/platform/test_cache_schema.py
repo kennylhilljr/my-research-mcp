@@ -164,6 +164,19 @@ async def test_FR_PLAT_56_7_index_follows_cascaded_deletes(tmp_path: Path) -> No
             await check_index(conn)
 
 
+async def test_FR_PLAT_56_7_index_follows_a_replaced_chunk(tmp_path: Path) -> None:
+    """AT-PLAT-53: INSERT OR REPLACE also removes the old text from the index."""
+    async with Database(tmp_path / "cache.db", CACHE) as db, db.write() as conn:
+        await add_extraction(conn)
+        await conn.execute(ADD_CHUNK, (1, 0, "quantum", None))
+        await conn.execute(
+            ADD_CHUNK.replace("INSERT", "INSERT OR REPLACE"), (1, 0, "protein", None)
+        )
+        assert await matches(conn, "quantum") == []
+        assert await matches(conn, "protein") == [1]
+        await check_index(conn)
+
+
 async def test_FR_CACHE_55_1_new_collection_does_not_pin(tmp_path: Path) -> None:
     """AT-PLAT-53: a collection created without saying so does not pin its members."""
     async with Database(tmp_path / "cache.db", CACHE) as db, db.write() as conn:

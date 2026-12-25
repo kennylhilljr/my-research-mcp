@@ -133,6 +133,8 @@ class Database:
         await conn.execute("PRAGMA journal_mode = WAL")
         await conn.execute("PRAGMA foreign_keys = ON")
         await conn.execute("PRAGMA synchronous = NORMAL")
+        # Without this, INSERT OR REPLACE skips the delete triggers that keep the text index right.
+        await conn.execute("PRAGMA recursive_triggers = ON")
 
     async def close(self) -> None:
         """Close every connection, after any running write has finished."""
