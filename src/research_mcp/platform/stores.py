@@ -1,15 +1,19 @@
 """SQLite databases and their numbered migrations (LLD 3.5)."""
 
 import asyncio
+import json
 import re
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Self
+from typing import Any, Literal, Self
 
 import aiosqlite
+
+from research_mcp.core.models import CallRecord, JsonValue
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 MIN_SQLITE = (3, 37, 0)
@@ -178,3 +182,165 @@ class Database:
             yield conn
         finally:
             readers.put_nowait(conn)
+
+
+JobState = Literal["pending", "running", "succeeded", "failed", "cancelled"]
+
+
+@dataclass(frozen=True)
+class Job:
+    """One row of the ``jobs`` table. Times must carry a time zone."""
+
+    job_id: str
+    kind: str
+    state: JobState
+    params: dict[str, JsonValue]
+    created_at: datetime
+    updated_at: datetime
+    progress: float = 0.0
+    cursor: str | None = None
+    result: JsonValue = None
+    error_code: str | None = None
+
+
+class JobNotFoundError(LookupError):
+    """No job has the requested ID."""
+
+    def __init__(self, job_id: str) -> None:
+        super().__init__(f"no job has the ID {job_id}")
+        self.job_id = job_id
+
+
+_JOB_COLUMNS = (
+    "job_id, kind, state, params_json, progress, cursor, result_json, "
+    "error_code, created_at, updated_at"
+)
+_SELECT_JOBS = f"SELECT {_JOB_COLUMNS} FROM jobs"  # noqa: S608 (constant column names)
+_INSERT_JOB = f"INSERT INTO jobs ({_JOB_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?)"  # noqa: S608
+_REPLACE_JOB = f"UPDATE jobs SET ({_JOB_COLUMNS}) = (?,?,?,?,?,?,?,?,?,?) WHERE job_id = ?"  # noqa: S608
+_INSERT_CALL = (
+    "INSERT INTO calls (ts, source, op, status, error_code, latency_ms, bytes, rl_remaining, "
+    "rl_reset, cred_expires_at, correlation_id, attempt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
+)
+
+
+def _utc_text(moment: datetime) -> str:
+    """Format a time as UTC ISO 8601 text, which sorts in time order."""
+    if moment.utcoffset() is None:
+        raise ValueError(f"a time zone is required: {moment.isoformat()}")
+    return moment.astimezone(UTC).isoformat(timespec="microseconds")
+
+
+def _job_values(job: Job) -> tuple[object, ...]:
+    return (
+        job.job_id,
+        job.kind,
+        job.state,
+        json.dumps(job.params, allow_nan=False),
+        job.progress,
+        job.cursor,
+        None if job.result is None else json.dumps(job.result, allow_nan=False),
+        job.error_code,
+        _utc_text(job.created_at),
+        _utc_text(job.updated_at),
+    )
+
+
+def _job(row: Any) -> Job:
+    job_id, kind, state, params, progress, cursor, result, error_code, created, updated = row
+    return Job(
+        job_id=job_id,
+        kind=kind,
+        state=state,
+        params=json.loads(params),
+        progress=progress,
+        cursor=cursor,
+        result=None if result is None else json.loads(result),
+        error_code=error_code,
+        created_at=datetime.fromisoformat(created),
+        updated_at=datetime.fromisoformat(updated),
+    )
+
+
+class StateStore:
+    """Typed access to ``state.db``."""
+
+    def __init__(self, db: Database) -> None:
+        self.db = db
+        self._calls: list[tuple[object, ...]] = []
+        self._flush_lock = asyncio.Lock()
+
+    async def job_insert(self, job: Job) -> None:
+        """Save a new job. An ID that is already taken raises ``sqlite3.IntegrityError``."""
+        # sdd: FR-PLAT-06.1
+        async with self.db.write() as conn:
+            await conn.execute(_INSERT_JOB, _job_values(job))
+
+    async def job_get(self, job_id: str) -> Job | None:
+        """Return the job with this ID, or None if there is none."""
+        async with self.db.read() as conn:
+            rows = list(await conn.execute_fetchall(f"{_SELECT_JOBS} WHERE job_id = ?", (job_id,)))
+        # sdd: FR-PLAT-06.2
+        return _job(rows[0]) if rows else None
+
+    async def job_update(self, job_id: str, **fields: object) -> None:
+        """Change the named fields of a job. ``updated_at`` changes only if it is named.
+
+        Raises:
+            JobNotFoundError: No job has this ID.
+            TypeError: A name is not a field of ``Job``, or is ``job_id``.
+        """
+        if "job_id" in fields:
+            raise TypeError("job_id cannot be changed")
+        # One transaction, so no other write can land between the read and the replacement.
+        async with self.db.write() as conn:
+            rows = list(await conn.execute_fetchall(f"{_SELECT_JOBS} WHERE job_id = ?", (job_id,)))
+            # sdd: FR-PLAT-06.4
+            if not rows:
+                raise JobNotFoundError(job_id)
+            # sdd: FR-PLAT-06.3
+            job = replace(_job(rows[0]), **fields)  # type: ignore[arg-type]
+            await conn.execute(_REPLACE_JOB, (*_job_values(job), job_id))
+
+    async def job_list(self, state: JobState | None = None) -> list[Job]:
+        """Return the jobs, oldest first, optionally only those in one state."""
+        # sdd: FR-PLAT-06.5
+        where = "" if state is None else " WHERE state = ?"
+        async with self.db.read() as conn:
+            rows = await conn.execute_fetchall(
+                f"{_SELECT_JOBS}{where} ORDER BY created_at, job_id",
+                () if state is None else (state,),
+            )
+        return [_job(row) for row in rows]
+
+    def record_call(self, call: CallRecord) -> None:
+        """Buffer one call until the next flush. A time with no zone raises ``ValueError``."""
+        self._calls.append(
+            (
+                _utc_text(call.ts),
+                call.source,
+                call.op,
+                call.status,
+                call.error_code,
+                call.latency_ms,
+                call.bytes,
+                call.rl_remaining,
+                call.rl_reset,
+                call.cred_expires_at,
+                call.correlation_id,
+                call.attempt,
+            )
+        )
+
+    async def flush(self) -> None:
+        """Write the waiting calls in one transaction. On failure they stay waiting."""
+        async with self._flush_lock:
+            batch = self._calls[:]
+            if not batch:
+                return
+            # sdd: FR-HLTH-01.1
+            async with self.db.write() as conn:
+                await conn.executemany(_INSERT_CALL, batch)
+            # Reached only after the commit, so a failed write removes nothing.
+            # sdd: FR-HLTH-01.2
+            del self._calls[: len(batch)]
