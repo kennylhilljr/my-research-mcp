@@ -1,0 +1,54 @@
+{
+  "spec": "stores",
+  "sha256": "2171cb95758d75937736b4d4dd85209efc41bdd788820bce14e42b7f090b6193",
+  "commit": "ca852b422b768e6e6ed003c40ea6c7c75e561d4f",
+  "approvals": [
+    {
+      "by": "kennylhilljr",
+      "date": "2026-12-25",
+      "signature": null
+    }
+  ],
+  "requirements": {
+    "FR-PLAT-56.1": "58b00a48d7685e7d",
+    "FR-PLAT-56.2": "63edcdb46bc00abf",
+    "FR-PLAT-56.3": "f288bc6b258d159a",
+    "FR-PLAT-56.4": "0704b60914e40400",
+    "FR-PLAT-56.5": "1e80f281de924845",
+    "FR-PLAT-56.6": "3ea398d6d4c32691",
+    "FR-PLAT-05.1": "3aa7906b966b8907",
+    "FR-PLAT-05.2": "5621b9c79e0df852",
+    "FR-PLAT-56.7": "0b6f3dbbe870dd74",
+    "FR-PLAT-06.1": "3dcfc81a55df460e",
+    "FR-PLAT-06.2": "988bb9b646d4e300",
+    "FR-HLTH-01.1": "c4bba4d814ae32fc",
+    "FR-HLTH-01.2": "6e341a47d6c93a56",
+    "FR-CACHE-55.1": "2cba05292002db81",
+    "NFR-03.1": "fa5e18b8fc8e3a18",
+    "FR-PLAT-05.3": "4f4d5790967c1f70"
+  },
+  "jobs": {
+    "migrator": "2ae0c3130d3b6442",
+    "cache-schema": "826ac4471c3194e7",
+    "state-store": "cf9df537d3c869c0"
+  },
+  "ids": [
+    "FR-CACHE-55.1",
+    "FR-HLTH-01.1",
+    "FR-HLTH-01.2",
+    "FR-PLAT-05.1",
+    "FR-PLAT-05.2",
+    "FR-PLAT-05.3",
+    "FR-PLAT-06.1",
+    "FR-PLAT-06.2",
+    "FR-PLAT-56.1",
+    "FR-PLAT-56.2",
+    "FR-PLAT-56.3",
+    "FR-PLAT-56.4",
+    "FR-PLAT-56.5",
+    "FR-PLAT-56.6",
+    "FR-PLAT-56.7",
+    "NFR-03.1"
+  ],
+  "previous": null
+}
