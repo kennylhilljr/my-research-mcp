@@ -211,6 +211,36 @@ class JobNotFoundError(LookupError):
         self.job_id = job_id
 
 
+@dataclass(frozen=True)
+class ScheduleTimes:
+    """When a scheduled job last ran, if it has, and when it is next due."""
+
+    last_run_at: datetime | None
+    next_due_at: datetime
+
+
+@dataclass(frozen=True)
+class SourceHealth:
+    """One row of the ``source_health`` table. Times must carry a time zone."""
+
+    source: str
+    state: str
+    updated_at: datetime
+    reason: str | None = None
+    fix_hint: str | None = None
+    last_probe_at: datetime | None = None
+    last_probe_ok: bool | None = None
+    consecutive_failures: int = 0
+    rate_limited_until: datetime | None = None
+    budget_reset_at: datetime | None = None
+    quota_remaining: str | None = None
+    quota_reset: str | None = None
+    baseline_p95_ms: int | None = None
+    calls_today: int = 0
+    api_version_seen: str | None = None
+    enabled: bool = True
+
+
 _JOB_COLUMNS = (
     "job_id, kind, state, params_json, progress, cursor, result_json, "
     "error_code, created_at, updated_at"
@@ -224,11 +254,91 @@ _INSERT_CALL = (
 )
 
 
+_HEALTH_COLUMNS = (
+    "source, state, updated_at, reason, fix_hint, last_probe_at, last_probe_ok, "
+    "consecutive_failures, rate_limited_until, budget_reset_at, quota_remaining, quota_reset, "
+    "baseline_p95_ms, calls_today, api_version_seen, enabled"
+)
+_SELECT_HEALTH = f"SELECT {_HEALTH_COLUMNS} FROM source_health"  # noqa: S608
+_PUT_HEALTH = (
+    f"INSERT OR REPLACE INTO source_health ({_HEALTH_COLUMNS}) "  # noqa: S608
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+)
+
+
 def _utc_text(moment: datetime) -> str:
     """Format a time as UTC ISO 8601 text, which sorts in time order."""
     if moment.utcoffset() is None:
         raise ValueError(f"a time zone is required: {moment.isoformat()}")
     return moment.astimezone(UTC).isoformat(timespec="microseconds")
+
+
+def _optional_text(moment: datetime | None) -> str | None:
+    return None if moment is None else _utc_text(moment)
+
+
+def _optional_time(text: str | None) -> datetime | None:
+    return None if text is None else datetime.fromisoformat(text)
+
+
+def _health_values(row: SourceHealth) -> tuple[object, ...]:
+    return (
+        row.source,
+        row.state,
+        _utc_text(row.updated_at),
+        row.reason,
+        row.fix_hint,
+        _optional_text(row.last_probe_at),
+        row.last_probe_ok,
+        row.consecutive_failures,
+        _optional_text(row.rate_limited_until),
+        _optional_text(row.budget_reset_at),
+        row.quota_remaining,
+        row.quota_reset,
+        row.baseline_p95_ms,
+        row.calls_today,
+        row.api_version_seen,
+        row.enabled,
+    )
+
+
+def _health(row: Any) -> SourceHealth:
+    (
+        source,
+        state,
+        updated_at,
+        reason,
+        fix_hint,
+        last_probe_at,
+        last_probe_ok,
+        consecutive_failures,
+        rate_limited_until,
+        budget_reset_at,
+        quota_remaining,
+        quota_reset,
+        baseline_p95_ms,
+        calls_today,
+        api_version_seen,
+        enabled,
+    ) = row
+    return SourceHealth(
+        source=source,
+        state=state,
+        updated_at=datetime.fromisoformat(updated_at),
+        reason=reason,
+        fix_hint=fix_hint,
+        last_probe_at=_optional_time(last_probe_at),
+        last_probe_ok=None if last_probe_ok is None else bool(last_probe_ok),
+        consecutive_failures=consecutive_failures,
+        rate_limited_until=_optional_time(rate_limited_until),
+        budget_reset_at=_optional_time(budget_reset_at),
+        quota_remaining=quota_remaining,
+        quota_reset=quota_reset,
+        baseline_p95_ms=baseline_p95_ms,
+        calls_today=calls_today,
+        api_version_seen=api_version_seen,
+        enabled=bool(enabled),
+    )
 
 
 def _job_values(job: Job) -> tuple[object, ...]:
@@ -312,6 +422,54 @@ class StateStore:
                 () if state is None else (state,),
             )
         return [_job(row) for row in rows]
+
+    async def schedule_get(self, job: str) -> ScheduleTimes | None:
+        """Return the saved times of a scheduled job, or None if it has none."""
+        async with self.db.read() as conn:
+            rows = list(
+                await conn.execute_fetchall(
+                    "SELECT last_run_at, next_due_at FROM schedule_runs WHERE job = ?", (job,)
+                )
+            )
+        # sdd: FR-PLAT-01.2
+        if not rows:
+            return None
+        last_run_at, next_due_at = rows[0]
+        return ScheduleTimes(_optional_time(last_run_at), datetime.fromisoformat(next_due_at))
+
+    async def schedule_set(
+        self, job: str, last_run_at: datetime | None, next_due_at: datetime
+    ) -> None:
+        """Replace the times of a scheduled job. A time with no zone raises ``ValueError``."""
+        async with self.db.write() as conn:
+            # sdd: FR-PLAT-01.1
+            await conn.execute(
+                "INSERT OR REPLACE INTO schedule_runs (job, last_run_at, next_due_at) "
+                "VALUES (?,?,?)",
+                (job, _optional_text(last_run_at), _utc_text(next_due_at)),
+            )
+
+    async def source_health_get(self, source: str) -> SourceHealth | None:
+        """Return the saved health of a source, or None if it has none."""
+        async with self.db.read() as conn:
+            rows = list(
+                await conn.execute_fetchall(f"{_SELECT_HEALTH} WHERE source = ?", (source,))
+            )
+        # sdd: FR-HLTH-10.2
+        return _health(rows[0]) if rows else None
+
+    async def source_health_list(self) -> list[SourceHealth]:
+        """Return the saved health of every source, ordered by source name."""
+        async with self.db.read() as conn:
+            # sdd: FR-HLTH-11.1
+            rows = await conn.execute_fetchall(f"{_SELECT_HEALTH} ORDER BY source")
+        return [_health(row) for row in rows]
+
+    async def source_health_put(self, row: SourceHealth) -> None:
+        """Replace the whole health row of a source. A time with no zone raises ``ValueError``."""
+        async with self.db.write() as conn:
+            # sdd: FR-HLTH-10.1
+            await conn.execute(_PUT_HEALTH, _health_values(row))
 
     def record_call(self, call: CallRecord) -> None:
         """Buffer one call until the next flush. A time with no zone raises ``ValueError``."""
