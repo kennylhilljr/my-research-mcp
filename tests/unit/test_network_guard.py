@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[2]
 UNROUTABLE = "192.0.2.1"
 
 
-def test_blocks_non_loopback_connect() -> None:
+def test_NFR_09_1_blocks_non_loopback_connect() -> None:
     """AT-PLAT-05: a test not marked live cannot open a non-loopback connection."""
     with (
         socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock,
@@ -30,20 +30,20 @@ def test_blocks_non_loopback_connect() -> None:
         socket.create_connection((UNROUTABLE, 80), timeout=0.5)
 
 
-def test_blocks_name_lookup() -> None:
+def test_NFR_09_1_blocks_name_lookup() -> None:
     """AT-PLAT-05: a test not marked live cannot resolve a public host name."""
     with pytest.raises(RuntimeError, match="network blocked"):
         socket.getaddrinfo("example.org", 443)
 
 
 @pytest.mark.parametrize("name", ["gethostbyname", "gethostbyname_ex", "gethostbyaddr"])
-def test_blocks_legacy_resolver_calls(name: str) -> None:
+def test_NFR_09_1_blocks_legacy_resolver_calls(name: str) -> None:
     """AT-PLAT-05: the older resolver functions are blocked like getaddrinfo."""
     with pytest.raises(RuntimeError, match="network blocked"):
         getattr(socket, name)("example.org")
 
 
-def test_blocks_datagrams_to_non_loopback() -> None:
+def test_NFR_09_1_blocks_datagrams_to_non_loopback() -> None:
     """AT-PLAT-05: sendto and sendmsg with a non-loopback address are blocked."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         with pytest.raises(RuntimeError, match="network blocked"):
@@ -129,7 +129,7 @@ def test_offline():
 """
 
 
-def test_live_tests_deselected_by_default(pytester: pytest.Pytester) -> None:
+def test_NFR_09_2_live_tests_deselected_by_default(pytester: pytest.Pytester) -> None:
     """AT-PLAT-05: live tests are deselected by default; the guard covers the rest."""
     _copy_pytest_setup(pytester, test_markers=MARKER_TESTS)
     result = pytester.runpytest_subprocess("-v")

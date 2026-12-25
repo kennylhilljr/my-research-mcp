@@ -261,7 +261,7 @@ def test_probe_detects_work_done_through_a_dependency(tmp_path: Path) -> None:
     assert "env" in kinds
 
 
-def test_importing_research_mcp_does_no_work() -> None:
+def test_FR_PLAT_04_1_importing_research_mcp_does_no_work() -> None:
     """AT-PLAT-03: importing research_mcp and every submodule does no I/O at import.
 
     No environment read, no non-module file opened, no socket, no subprocess, no

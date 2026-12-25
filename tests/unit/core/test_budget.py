@@ -16,7 +16,7 @@ from research_mcp.core.errors import ErrorCode, ToolError
 from research_mcp.core.models import FederatedResult, Work
 
 
-def test_budget_list_prefix_and_cursor():
+def test_FR_PLAT_30_2_list_prefix_and_cursor():
     """AT-PLAT-31: Trim trailing items within bytes without mutating the caller."""
     original = ToolResult[list[str]](
         data=["one" * 30, "two" * 30, "three" * 30], next_cursor="next"
@@ -35,7 +35,7 @@ def test_budget_list_prefix_and_cursor():
 
 
 @pytest.mark.parametrize("text", ["界🙂" * 1000, '"\\\n' * 1000], ids=["unicode", "escaped"])
-def test_budget_long_text(text):
+def test_FR_PLAT_30_2_long_text(text):
     """AT-PLAT-31: Shorten Unicode and escaped text using actual JSON byte size."""
     original = ToolResult[Untrusted](
         data=Untrusted(source="test", content=text), next_cursor="keep"
@@ -48,7 +48,7 @@ def test_budget_long_text(text):
     assert original.data.content == text
 
 
-def test_budget_nested_and_scalar_text():
+def test_FR_PLAT_30_2_nested_and_scalar_text():
     """AT-PLAT-31: Nested lists and scalar text both fit the serialized budget."""
     nested = ToolResult(data={"records": ["x" * 100] * 20}, next_cursor="next")
     assert len(fit(nested, 250).model_dump_json().encode()) <= 250
@@ -57,7 +57,7 @@ def test_budget_nested_and_scalar_text():
     assert len(scalar.model_dump_json().encode()) <= 150
 
 
-def test_impossible_budget_preserves_metadata():
+def test_FR_PLAT_30_3_impossible_budget_preserves_metadata():
     """AT-PLAT-31: Fail explicitly when immutable metadata exceeds the budget."""
     result = ToolResult(
         data=[],
@@ -72,7 +72,7 @@ def test_impossible_budget_preserves_metadata():
     assert error.value.code == ErrorCode.INVALID_ARGUMENT
 
 
-def test_budget_keeps_federation_statuses():
+def test_FR_PLAT_30_3_keeps_federation_statuses():
     """AT-PLAT-31: Federated statuses survive trimming; fail when they cannot fit."""
     statuses = [SourceStatus(source=f"source{i}", state="timeout") for i in range(10)]
     work = Work(
@@ -103,7 +103,7 @@ def test_budget_keeps_federation_statuses():
     assert original.data.statuses == statuses
 
 
-def test_budget_prefix_respects_schema_minimum():
+def test_FR_PLAT_30_2_prefix_respects_schema_minimum():
     """AT-PLAT-31: A schema-invalid short prefix does not hide a longer one that fits."""
     original = ToolResult[Annotated[list[int], Field(min_length=8)]](
         data=list(range(10)), next_cursor="keep"
@@ -123,7 +123,7 @@ def test_budget_prefix_respects_schema_minimum():
     assert len(shortened.data) == 40 and shortened.data.endswith(TRUNCATION_MARKER)
 
 
-def test_signed_cursor_roundtrip_and_tampering():
+def test_FR_SRCH_06_1_and_FR_SRCH_06_2_signed_cursor():
     """AT-PLAT-34: Sign JSON and reject tampering or foreign keys."""
     key = b"fixture-signing-material"
     payload = {"arxiv": "page-two", "crossref": None, "offset": 20}

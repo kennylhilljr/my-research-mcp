@@ -28,7 +28,7 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", no_network)
 
 
-def test_defaults(tmp_path: Path) -> None:
+def test_FR_CACHE_30_1_defaults(tmp_path: Path) -> None:
     """AT-PLAT-08: Every fixed LLD section 2 default is represented."""
     settings = Settings()
     values = settings.model_dump(exclude={"paths"})
@@ -73,7 +73,7 @@ def test_defaults(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
-def test_toml_and_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_PLAT_08_1_toml_and_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """AT-PLAT-08: Nested environment values override TOML without losing siblings."""
     config = tmp_path / ".config/research-mcp/config.toml"
     config.parent.mkdir(parents=True)
@@ -121,7 +121,7 @@ def test_toml_and_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         ("SERVER__TOKEN", "fixture-raw-value", "server.token"),
     ],
 )
-def test_invalid_environment(
+def test_FR_PLAT_08_2_invalid_environment(
     monkeypatch: pytest.MonkeyPatch, key: str, value: str, location: str
 ) -> None:
     """AT-PLAT-08: Invalid overrides report the offending setting."""
@@ -130,7 +130,7 @@ def test_invalid_environment(
         Settings()
 
 
-def test_invalid_toml(tmp_path: Path) -> None:
+def test_FR_PLAT_08_2_invalid_toml(tmp_path: Path) -> None:
     """AT-PLAT-08: Unknown TOML settings fail instead of silently using defaults."""
     config = tmp_path / ".config/research-mcp/config.toml"
     config.parent.mkdir(parents=True)
@@ -139,7 +139,7 @@ def test_invalid_toml(tmp_path: Path) -> None:
         Settings()
 
 
-def test_paths_and_private_creation(tmp_path: Path) -> None:
+def test_FR_PLAT_09_1_and_FR_PLAT_09_2_private_paths(tmp_path: Path) -> None:
     """AT-PLAT-09: Durable data and disposable models use separate private roots."""
     settings = Settings()
     support = tmp_path / "Library/Application Support/research-mcp"
@@ -167,7 +167,9 @@ def test_path_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("key", ["PATHS__STATE_DIR", "PATHS__DATA_DIR"])
-def test_durable_paths_outside_caches(key: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_PLAT_09_3_durable_paths_outside_caches(
+    key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """AT-PLAT-09: State and cache data cannot be configured under ~/Library/Caches."""
     monkeypatch.setenv("RESEARCH_MCP_" + key, "~/Library/Caches/research-mcp/data")
     with pytest.raises(ValidationError, match="Library/Caches"):
@@ -179,14 +181,18 @@ def test_durable_paths_outside_caches(key: str, monkeypatch: pytest.MonkeyPatch)
     "value",
     ["~/Library/Application Support/../Caches/research-mcp", "~/x/../Library/Caches/data"],
 )
-def test_dotdot_paths_into_caches(key: str, value: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_PLAT_09_3_dotdot_paths_into_caches(
+    key: str, value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """AT-PLAT-09: Parent segments cannot route durable paths into ~/Library/Caches."""
     monkeypatch.setenv("RESEARCH_MCP_" + key, value)
     with pytest.raises(ValidationError, match="Library/Caches"):
         Settings()
 
 
-def test_symlinked_path_into_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_PLAT_09_3_symlinked_path_into_caches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """AT-PLAT-09: A symlink cannot point durable data into ~/Library/Caches."""
     (tmp_path / "Library/Caches").mkdir(parents=True)
     (tmp_path / "linked").symlink_to(tmp_path / "Library/Caches")
@@ -201,7 +207,9 @@ def test_paths_are_normalized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert Settings().paths.data_dir == tmp_path / "custom/data"
 
 
-def test_credential_environment_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_PLAT_08_1_credential_environment_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """AT-PLAT-08: Environment credential overrides replace the canonical TOML entry."""
     config = tmp_path / ".config/research-mcp/config.toml"
     config.parent.mkdir(parents=True)
@@ -219,7 +227,7 @@ def test_credential_environment_override(tmp_path: Path, monkeypatch: pytest.Mon
     assert str(credentials["OPENALEX_KEY"].rotate_by) == "2029-01-01"
 
 
-def test_existing_parent_permissions(tmp_path: Path) -> None:
+def test_FR_PLAT_09_2_existing_parent_permissions(tmp_path: Path) -> None:
     """AT-PLAT-09: Startup preserves permissions on preexisting shared parents."""
     library = tmp_path / "Library"
     library.mkdir(mode=0o755)
@@ -246,7 +254,7 @@ def test_existing_parent_permissions(tmp_path: Path) -> None:
         "a@university/department.edu",
     ],
 )
-def test_malformed_contact(email: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_SRC_11_1_malformed_contact(email: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """AT-PLAT-11: Malformed contact values fail with a settings validation error."""
     monkeypatch.setenv("RESEARCH_MCP_CONTACT__EMAIL", email)
     with pytest.raises(ValidationError, match="contact.email"):
@@ -254,7 +262,7 @@ def test_malformed_contact(email: str, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.1", "localhost", "bad-host"])
-def test_reject_non_loopback(host: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_PLAT_03_1_reject_non_loopback(host: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """AT-PLAT-10: Non-loopback addresses and unresolved names are rejected."""
     monkeypatch.setenv("RESEARCH_MCP_SERVER__HOST", host)
     with pytest.raises(ValidationError, match="loopback"):
@@ -262,7 +270,7 @@ def test_reject_non_loopback(host: str, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.2", "::1"])
-def test_accept_loopback(host: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_PLAT_03_1_accept_loopback(host: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """AT-PLAT-10: IPv4 and IPv6 loopback literals are accepted without DNS."""
     monkeypatch.setenv("RESEARCH_MCP_SERVER__HOST", host)
     assert Settings().server.host == host
@@ -280,14 +288,16 @@ def test_accept_loopback(host: str, monkeypatch: pytest.MonkeyPatch) -> None:
         "invalid",
     ],
 )
-def test_reject_placeholder_contact(domain: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_SRC_11_1_reject_placeholder_contact(
+    domain: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """AT-PLAT-11: Reserved placeholder domains cannot be used as contact details."""
     monkeypatch.setenv("RESEARCH_MCP_CONTACT__EMAIL", "owner@" + domain)
     with pytest.raises(ValidationError, match="contact.email"):
         Settings()
 
 
-def test_optional_contact(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_FR_SRC_11_1_optional_contact(monkeypatch: pytest.MonkeyPatch) -> None:
     """AT-PLAT-11: An unset contact or a non-placeholder email is allowed offline."""
     assert Settings().contact.email is None
     monkeypatch.setenv("RESEARCH_MCP_CONTACT__EMAIL", "researcher@university.edu")
@@ -303,7 +313,7 @@ def test_optional_contact(monkeypatch: pytest.MonkeyPatch) -> None:
         ("cache", "retention_days", "0", "cache.retention_days"),
     ],
 )
-def test_invalid_config_values(
+def test_FR_PLAT_08_2_invalid_config_values(
     tmp_path: Path, section: str, setting: str, value: str, location: str
 ) -> None:
     """AT-PLAT-08: TOML values receive the same validation as environment overrides."""
