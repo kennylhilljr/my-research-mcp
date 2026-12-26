@@ -9,7 +9,7 @@ size: full
 
 ## Why
 
-The server must remember papers, decisions, jobs and source health across restarts and upgrades. The first version kept a search index in one file and vectors in another, and an unclean shutdown could leave them apart. This is unit M0-08 of the build plan, and nothing here is built yet.
+The server must remember papers, decisions, jobs and source health across restarts and upgrades. The first version kept a search index in one file and vectors in another, and an unclean shutdown could leave them apart. This is unit M0-08 of the build plan.
 
 ## Not doing
 
@@ -24,8 +24,8 @@ The server must remember papers, decisions, jobs and source health across restar
 - **FR-PLAT-56.2** If a migration script fails, then the migrator shall undo that whole script, leave `user_version` at its earlier number and raise an error that names the script.
 - **FR-PLAT-56.3** If a database has a higher `user_version` than the newest script, then the migrator shall refuse to open it and raise an error that names both numbers.
 - **FR-PLAT-56.4** If the SQLite library is older than 3.37.0, then the migrator shall refuse to open the database and raise an error that names the version found.
-- **FR-PLAT-56.5** The first cache migration shall create every table, index, trigger and check that `docs/design/LLD-v4.md` lists for `cache.db`.
-- **FR-PLAT-56.6** The first state migration shall create every table, index and check that `docs/design/LLD-v4.md` lists for `state.db`.
+- **FR-PLAT-56.5** The first cache migration shall create every table, index, trigger and check that `docs/design/LLD-v5.md` lists for `cache.db`.
+- **FR-PLAT-56.6** The first state migration shall create every table, index and check that `docs/design/LLD-v5.md` lists for `state.db`.
 - **FR-PLAT-05.1** The database shall open each connection in WAL mode with foreign keys on.
 - **FR-PLAT-05.2** While one write is running, the database shall make the next write wait for it.
 - **FR-PLAT-56.7** When a chunk is added, changed or deleted, the cache database shall make the same change in its text index in the same transaction.
@@ -53,6 +53,7 @@ The server must remember papers, decisions, jobs and source health across restar
   - fails: none: when nothing waits, the list is empty
 - **FR-CACHE-34.2** When the server confirms that review events were copied, the cache store shall delete those events from the outbox and no others.
   - fails: none: an event that is already gone needs no action
+- **FR-CACHE-34.3** The cache database shall never give a new review event an ID that an earlier review event has had.
 - **FR-CACHE-55.1** The cache database shall leave the members of a new collection unpinned by default.
   - priority: should
 
@@ -67,15 +68,17 @@ The server must remember papers, decisions, jobs and source health across restar
 
 ## Design
 
-`platform/stores.py` holds `Database`, `Migrator`, `StateStore` and `CacheStore`, with the methods listed in section 3.5 of `docs/design/LLD-v4.md`. Each script runs between a `BEGIN IMMEDIATE` and a `COMMIT` that the migrator sends itself. SQL lives in this file and in the numbered scripts only.
+`platform/stores.py` holds `Database`, `Migrator`, `StateStore` and `CacheStore`, with the methods listed in section 3.5 of `docs/design/LLD-v5.md`. Each script runs between a `BEGIN IMMEDIATE` and a `COMMIT` that the migrator sends itself. SQL lives in this file and in the numbered scripts only.
 
 ## Decisions
 
 - Two SQLite files, not SQLite with DuckDB. The DuckDB index could be damaged by an unclean shutdown. See ADR 0008.
 - The migrator never calls `executescript`, because that call commits on its own.
 - Calls that could not be written are kept in memory for the next flush. The design did not say what happens here, and the owner confirmed this.
-- Reading the outbox does not delete anything. `outbox_drain` returns events, and a second method, `outbox_delete`, removes them after the copy. If the server stops between the two, an event is copied twice and never lost. The design names only `outbox_drain`, so this is a new decision for the owner to confirm.
-- Changing a job that does not exist is an error. The design does not say, so this is a new decision for the owner to confirm.
+- Reading the outbox does not delete anything. `outbox_drain` returns events, and a second method, `outbox_delete`, removes them after the copy. If the server stops between the two, an event is copied twice and never lost. The design names only `outbox_drain`, so this was a new decision, and the owner confirmed it.
+- The outbox table uses `AUTOINCREMENT`. Without it SQLite can reuse the ID of a deleted event, and a repeated delete could then remove an event that was never copied. The owner approved this.
+- `source_health` has a `quota_used` column, because section 5.5 of the design counts calls there. The owner approved this.
+- Changing a job that does not exist is an error. The design does not say, so this was a new decision, and the owner confirmed it.
 
 ## Undo
 
@@ -85,7 +88,7 @@ No release uses these databases yet. Delete the two files and revert the change.
 
 ### migrator: Open databases and apply migrations
 
-Names come from section 3.5 of `docs/design/LLD-v4.md`. Copy the state schema from section 10.1. Put the acceptance test IDs AT-PLAT-50, AT-PLAT-51 and AT-PLAT-52 first in the test docstrings. Do not add `__init__.py` under `tests/`.
+Names come from section 3.5 of `docs/design/LLD-v5.md`. Copy the state schema from section 10.1. Put the acceptance test IDs AT-PLAT-50, AT-PLAT-51 and AT-PLAT-52 first in the test docstrings. Do not add `__init__.py` under `tests/`.
 
 - covers: FR-PLAT-56.1, FR-PLAT-56.2, FR-PLAT-56.3, FR-PLAT-56.4, FR-PLAT-56.6, FR-PLAT-05.1, FR-PLAT-05.2, FR-PLAT-05.3, NFR-03.1
 - files: src/research_mcp/platform/stores.py, src/research_mcp/platform/migrations/state/0001_init.sql, tests/unit/platform/test_stores.py
@@ -94,9 +97,9 @@ Names come from section 3.5 of `docs/design/LLD-v4.md`. Copy the state schema fr
 
 ### cache-schema: Add the cache database schema
 
-Copy the schema from section 8.1 of `docs/design/LLD-v4.md`. Put AT-PLAT-53 first in the test docstrings.
+Copy the schema from section 8.1 of `docs/design/LLD-v5.md`. Put AT-PLAT-53 first in the test docstrings, and AT-CACHE-30 for FR-CACHE-34.3.
 
-- covers: FR-PLAT-56.5, FR-PLAT-56.7, FR-CACHE-55.1
+- covers: FR-PLAT-56.5, FR-PLAT-56.7, FR-CACHE-34.3, FR-CACHE-55.1
 - files: src/research_mcp/platform/migrations/cache/0001_init.sql, tests/unit/platform/test_cache_schema.py
 - needs: migrator
 - lines: 250
@@ -104,7 +107,7 @@ Copy the schema from section 8.1 of `docs/design/LLD-v4.md`. Put AT-PLAT-53 firs
 
 ### outbox: Read and clear waiting review events
 
-Add `CacheStore` with `outbox_drain(limit)` and `outbox_delete(outbox_ids)`, and the `OutboxRow` type. The table is in section 8.1 of `docs/design/LLD-v4.md`.
+Add `CacheStore` with `outbox_drain(limit)` and `outbox_delete(outbox_ids)`, and the `OutboxRow` type. The table is in section 8.1 of `docs/design/LLD-v5.md`.
 
 - covers: FR-CACHE-34.1, FR-CACHE-34.2
 - files: src/research_mcp/platform/stores.py, tests/unit/platform/test_outbox.py
@@ -114,7 +117,7 @@ Add `CacheStore` with `outbox_drain(limit)` and `outbox_delete(outbox_ids)`, and
 
 ### health-store: Save schedules and source health
 
-Add the `schedule_` and `source_health_` methods from section 3.5 of `docs/design/LLD-v4.md` to `StateStore`. The tables are in section 10.1.
+Add the `schedule_` and `source_health_` methods from section 3.5 of `docs/design/LLD-v5.md` to `StateStore`. The tables are in section 10.1.
 
 - covers: FR-PLAT-01.1, FR-PLAT-01.2, FR-HLTH-10.1, FR-HLTH-10.2, FR-HLTH-11.1
 - files: src/research_mcp/platform/stores.py, tests/unit/platform/test_health_store.py
@@ -124,7 +127,7 @@ Add the `schedule_` and `source_health_` methods from section 3.5 of `docs/desig
 
 ### state-store: Save jobs and calls
 
-Method names come from section 3.5 of `docs/design/LLD-v4.md`.
+Method names come from section 3.5 of `docs/design/LLD-v5.md`.
 
 - covers: FR-PLAT-06.1, FR-PLAT-06.2, FR-PLAT-06.3, FR-PLAT-06.4, FR-PLAT-06.5, FR-HLTH-01.1, FR-HLTH-01.2
 - files: src/research_mcp/platform/stores.py, tests/unit/platform/test_state_store.py

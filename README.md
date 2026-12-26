@@ -9,11 +9,11 @@ A personal MCP server that searches, fetches, reads and cites research from 45 s
 | [docs/review/REVIEW-v1.md](docs/review/REVIEW-v1.md) | Deep review of v1 and the owner decisions behind v2 |
 | [docs/prd/PRD-v4.md](docs/prd/PRD-v4.md) | Parent PRD; components are in `docs/prd/components/` (use the newest `-vN` of each) |
 | [docs/design/HLD-v3.md](docs/design/HLD-v3.md) | High-level design |
-| [docs/design/LLD-v4.md](docs/design/LLD-v4.md) | Low-level design; owns all names and the work breakdown |
+| [docs/design/LLD-v5.md](docs/design/LLD-v5.md) | Low-level design; owns all names and the work breakdown |
 | [docs/design/prompts-v2.md](docs/design/prompts-v2.md) | MCP prompt texts (registered in M1) |
 | [docs/test-plan/TEST-PLAN-v3.md](docs/test-plan/TEST-PLAN-v3.md) | Acceptance tests, traceability and milestone gates (partly generated) |
 | [docs/adr/](docs/adr/) | Architecture decisions 0001 to 0012 |
 | [docs/migration/MIGRATION-v2.md](docs/migration/MIGRATION-v2.md) | Cutover plan and the v1 to v2 tool map |
 | [.orchestration/PILOT-M0.md](.orchestration/PILOT-M0.md) | How to build M0 through the ECC orchestrator |
 
-Earlier versions are kept for history; the running M0 plan cites LLD v2 and TEST-PLAN v2, whose M0 content is unchanged in later versions. Generated files: `docs/test-plan/TEST-PLAN-v3.md` sections 4 to 6 and Appendix A (`tools/gen_test_plan.py`), and `.orchestration/plan-m0.json` (`tools/gen_m0_plan.py`).
+Earlier versions are kept for history; the running M0 plan cites LLD v2 and TEST-PLAN v2, whose M0 content is unchanged in later versions, except the stores (M0-08), where LLD v5 wins. Generated files: `docs/test-plan/TEST-PLAN-v3.md` sections 4 to 6 and Appendix A (`tools/gen_test_plan.py`), and `.orchestration/plan-m0.json` (`tools/gen_m0_plan.py`).
