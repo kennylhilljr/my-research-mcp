@@ -9,7 +9,7 @@ import pytest
 
 from research_mcp.platform.stores import MIGRATIONS, Database, Migrator
 
-LLD = Path(__file__).parents[3] / "docs" / "design" / "LLD-v4.md"
+LLD = Path(__file__).parents[3] / "docs" / "design" / "LLD-v5.md"
 CACHE = Migrator(MIGRATIONS / "cache")
 NOW = "2026-01-01T00:00:00+00:00"
 ADD_CHUNK = (
@@ -175,6 +175,33 @@ async def test_FR_PLAT_56_7_index_follows_a_replaced_chunk(tmp_path: Path) -> No
         assert await matches(conn, "quantum") == []
         assert await matches(conn, "protein") == [1]
         await check_index(conn)
+
+
+async def test_FR_CACHE_34_3_event_ids_are_never_reused(tmp_path: Path) -> None:
+    """AT-CACHE-30: a deleted newest event's ID is not given out again, even after a reopen."""
+    add = "INSERT INTO outbox (ts, kind, payload_json) VALUES (?, 'review', '{}')"
+    used: list[int] = []
+
+    async def add_event(conn: aiosqlite.Connection) -> int:
+        async with conn.execute(add, (NOW,)) as cursor:
+            assert cursor.lastrowid is not None
+            return cursor.lastrowid
+
+    async def delete_newest(conn: aiosqlite.Connection) -> None:
+        await conn.execute("DELETE FROM outbox WHERE outbox_id = ?", (used[-1],))
+
+    async with Database(tmp_path / "cache.db", CACHE) as db:
+        async with db.write() as conn:
+            used += [await add_event(conn), await add_event(conn)]
+            await delete_newest(conn)
+        async with db.write() as conn:
+            new = await add_event(conn)
+            assert new not in used
+            used.append(new)
+            await delete_newest(conn)
+
+    async with Database(tmp_path / "cache.db", CACHE) as db, db.write() as conn:
+        assert await add_event(conn) not in used
 
 
 async def test_FR_CACHE_55_1_new_collection_does_not_pin(tmp_path: Path) -> None:

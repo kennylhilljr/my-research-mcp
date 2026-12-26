@@ -8,7 +8,7 @@ CREATE TABLE call_rollups (hour TEXT NOT NULL, source TEXT NOT NULL, calls INTEG
 CREATE TABLE source_health (source TEXT PRIMARY KEY, state TEXT NOT NULL, reason TEXT, fix_hint TEXT,
   last_probe_at TEXT, last_probe_ok INTEGER, consecutive_failures INTEGER NOT NULL DEFAULT 0,
   rate_limited_until TEXT, budget_reset_at TEXT, quota_remaining TEXT, quota_reset TEXT,
-  baseline_p95_ms INTEGER, calls_today INTEGER NOT NULL DEFAULT 0, api_version_seen TEXT,
+  quota_used INTEGER NOT NULL DEFAULT 0, baseline_p95_ms INTEGER, calls_today INTEGER NOT NULL DEFAULT 0, api_version_seen TEXT,
   enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
 -- sdd: NFR-03.1
 CREATE TABLE credentials (name TEXT PRIMARY KEY, service TEXT NOT NULL, required_by TEXT NOT NULL,

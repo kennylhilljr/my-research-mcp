@@ -32,6 +32,7 @@ FULL = SourceHealth(
     budget_reset_at=START + timedelta(seconds=3),
     quota_remaining="7",
     quota_reset="60",
+    quota_used=17,
     baseline_p95_ms=850,
     calls_today=41,
     api_version_seen="2030-01",

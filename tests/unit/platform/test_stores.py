@@ -10,7 +10,7 @@ import pytest
 
 from research_mcp.platform.stores import MIGRATIONS, Database, MigrationError, Migrator
 
-LLD = Path(__file__).parents[3] / "docs" / "design" / "LLD-v4.md"
+LLD = Path(__file__).parents[3] / "docs" / "design" / "LLD-v5.md"
 STATE = Migrator(MIGRATIONS / "state")
 
 

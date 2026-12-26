@@ -235,6 +235,7 @@ class SourceHealth:
     budget_reset_at: datetime | None = None
     quota_remaining: str | None = None
     quota_reset: str | None = None
+    quota_used: int = 0
     baseline_p95_ms: int | None = None
     calls_today: int = 0
     api_version_seen: str | None = None
@@ -257,12 +258,12 @@ _INSERT_CALL = (
 _HEALTH_COLUMNS = (
     "source, state, updated_at, reason, fix_hint, last_probe_at, last_probe_ok, "
     "consecutive_failures, rate_limited_until, budget_reset_at, quota_remaining, quota_reset, "
-    "baseline_p95_ms, calls_today, api_version_seen, enabled"
+    "quota_used, baseline_p95_ms, calls_today, api_version_seen, enabled"
 )
 _SELECT_HEALTH = f"SELECT {_HEALTH_COLUMNS} FROM source_health"  # noqa: S608
 _PUT_HEALTH = (
     f"INSERT OR REPLACE INTO source_health ({_HEALTH_COLUMNS}) "  # noqa: S608
-    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
 )
 
 
@@ -295,6 +296,7 @@ def _health_values(row: SourceHealth) -> tuple[object, ...]:
         _optional_text(row.budget_reset_at),
         row.quota_remaining,
         row.quota_reset,
+        row.quota_used,
         row.baseline_p95_ms,
         row.calls_today,
         row.api_version_seen,
@@ -316,6 +318,7 @@ def _health(row: Any) -> SourceHealth:
         budget_reset_at,
         quota_remaining,
         quota_reset,
+        quota_used,
         baseline_p95_ms,
         calls_today,
         api_version_seen,
@@ -334,6 +337,7 @@ def _health(row: Any) -> SourceHealth:
         budget_reset_at=_optional_time(budget_reset_at),
         quota_remaining=quota_remaining,
         quota_reset=quota_reset,
+        quota_used=quota_used,
         baseline_p95_ms=baseline_p95_ms,
         calls_today=calls_today,
         api_version_seen=api_version_seen,
