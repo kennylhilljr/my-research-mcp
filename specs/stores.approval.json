@@ -1,7 +1,7 @@
 {
   "spec": "stores",
-  "sha256": "763c83fdf3742a96bece26d6954f12498d9c082ee828c7892dfe56c0ea5091d4",
-  "commit": "e8e8d414d1c769aa754d5b00366054a0ae1508cc",
+  "sha256": "3f4e742b4dcf4a9ff1992309e8ec8eb0639db23df49fbc3ea28c4bd2d322ad35",
+  "commit": "5d0b5c51b18be9c5dcc7f185e9ea908b04ee9a73",
   "approvals": [
     {
       "by": "kennylhilljr",
@@ -31,17 +31,17 @@
     "FR-HLTH-11.1": "707cd0f40a74ae92",
     "FR-HLTH-01.1": "c4bba4d814ae32fc",
     "FR-HLTH-01.2": "6e341a47d6c93a56",
-    "FR-CACHE-34.1": "47f07cbe7cbd7b10",
-    "FR-CACHE-34.2": "3281057dba23e52d",
-    "FR-CACHE-34.3": "61d353abadd449c6",
+    "FR-CACHE-60.1": "8000c522c3b53718",
+    "FR-CACHE-60.2": "d353a7d5e3d5def0",
+    "FR-CACHE-60.3": "66f53d5f7a96e9cd",
     "FR-CACHE-55.1": "2cba05292002db81",
     "NFR-03.1": "fa5e18b8fc8e3a18",
     "FR-PLAT-05.3": "4f4d5790967c1f70"
   },
   "jobs": {
     "migrator": "6deb5e51129a0520",
-    "cache-schema": "f914df3cc9560a86",
-    "outbox": "5479cfcf0a450745",
+    "cache-schema": "0fa7f84711aeddce",
+    "outbox": "3c7320ce28c3de28",
     "health-store": "7b4fd4b8f3700a71",
     "state-store": "39e23f1a9c4b5472"
   },
@@ -50,6 +50,9 @@
     "FR-CACHE-34.2",
     "FR-CACHE-34.3",
     "FR-CACHE-55.1",
+    "FR-CACHE-60.1",
+    "FR-CACHE-60.2",
+    "FR-CACHE-60.3",
     "FR-HLTH-01.1",
     "FR-HLTH-01.2",
     "FR-HLTH-10.1",
@@ -75,15 +78,15 @@
     "NFR-03.1"
   ],
   "previous": {
-    "sha256": "161097156ae5543a5725dca66437cdd27015d55f0b11f1c9460248e471c91b99",
-    "commit": "09fd816ae56895bde8a124199a1da93377baafb7",
+    "sha256": "763c83fdf3742a96bece26d6954f12498d9c082ee828c7892dfe56c0ea5091d4",
+    "commit": "e8e8d414d1c769aa754d5b00366054a0ae1508cc",
     "requirements": {
       "FR-PLAT-56.1": "58b00a48d7685e7d",
       "FR-PLAT-56.2": "63edcdb46bc00abf",
       "FR-PLAT-56.3": "f288bc6b258d159a",
       "FR-PLAT-56.4": "0704b60914e40400",
-      "FR-PLAT-56.5": "1e80f281de924845",
-      "FR-PLAT-56.6": "3ea398d6d4c32691",
+      "FR-PLAT-56.5": "e8fc621ea36e5579",
+      "FR-PLAT-56.6": "514ae7ab00816fe9",
       "FR-PLAT-05.1": "3aa7906b966b8907",
       "FR-PLAT-05.2": "5621b9c79e0df852",
       "FR-PLAT-56.7": "0b6f3dbbe870dd74",
@@ -101,16 +104,17 @@
       "FR-HLTH-01.2": "6e341a47d6c93a56",
       "FR-CACHE-34.1": "47f07cbe7cbd7b10",
       "FR-CACHE-34.2": "3281057dba23e52d",
+      "FR-CACHE-34.3": "61d353abadd449c6",
       "FR-CACHE-55.1": "2cba05292002db81",
       "NFR-03.1": "fa5e18b8fc8e3a18",
       "FR-PLAT-05.3": "4f4d5790967c1f70"
     },
     "jobs": {
-      "migrator": "2ae0c3130d3b6442",
-      "cache-schema": "826ac4471c3194e7",
-      "outbox": "1ec1cfd19c1b0951",
-      "health-store": "a99583f160b84c40",
-      "state-store": "9f0cdbe1519274a6"
+      "migrator": "6deb5e51129a0520",
+      "cache-schema": "f914df3cc9560a86",
+      "outbox": "5479cfcf0a450745",
+      "health-store": "7b4fd4b8f3700a71",
+      "state-store": "39e23f1a9c4b5472"
     }
   }
 }
