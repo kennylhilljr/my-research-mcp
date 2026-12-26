@@ -1,7 +1,9 @@
 """The job and call methods of the state store (LLD 3.5)."""
 
 import asyncio
+import logging
 import sqlite3
+import threading
 from collections.abc import AsyncIterator
 from contextlib import closing
 from dataclasses import replace
@@ -202,6 +204,119 @@ async def test_FR_HLTH_01_2_failed_flush_keeps_the_calls(db: Database, store: St
     await store.flush()
 
     assert written(db) == ["a", "b", "c"]
+
+
+async def hold(db: Database, prefix: str) -> tuple[asyncio.Event, threading.Event]:
+    """Stop the writer's thread inside its next statement that starts with ``prefix``.
+
+    Returns an event that is set once the statement is running, and one that lets it go on.
+    """
+    loop = asyncio.get_running_loop()
+    running, release = asyncio.Event(), threading.Event()
+
+    def trace(statement: str) -> None:
+        if statement.startswith(prefix) and not running.is_set():
+            loop.call_soon_threadsafe(running.set)
+            release.wait(timeout=10)
+
+    async with db.write() as conn:
+        pass
+    await conn.set_trace_callback(trace)
+    return running, release
+
+
+async def lock_waiters(db: Database, count: int) -> None:
+    """Return once this many tasks wait for the write lock."""
+    # asyncio.Lock has no event for a new waiter, so look again after each turn of the loop.
+    while len(db._lock._waiters or ()) < count:  # noqa: ASYNC110
+        await asyncio.sleep(0)
+
+
+async def cancel(task: "asyncio.Task[None]", times: int) -> None:
+    for _ in range(times):
+        task.cancel()
+        for _ in range(5):
+            await asyncio.sleep(0)
+
+
+@pytest.mark.parametrize("times", [1, 2])
+async def test_FR_HLTH_01_1_cancel_during_commit_writes_each_call_once(
+    db: Database, store: StateStore, times: int
+) -> None:
+    """AT-PLAT-39: a flush cancelled while COMMIT runs finishes it and drops what it wrote."""
+    store.record_call(call("a"))
+    running, release = await hold(db, "COMMIT")
+    flushing = asyncio.create_task(store.flush())
+    await running.wait()
+    store.record_call(call("b"))
+
+    await cancel(flushing, times)
+    assert not flushing.done()
+    assert store._flush_lock.locked()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await flushing
+
+    assert written(db) == ["a"]
+    await store.flush()
+    assert written(db) == ["a", "b"]
+
+
+@pytest.mark.parametrize("times", [1, 2])
+async def test_FR_HLTH_01_2_write_that_fails_during_a_cancel_is_kept_and_logged(
+    db: Database, store: StateStore, caplog: pytest.LogCaptureFixture, times: int
+) -> None:
+    """AT-PLAT-39: a cancelled flush whose write fails keeps the calls and logs the failure."""
+    sql(db, "CREATE TRIGGER refuse BEFORE INSERT ON calls BEGIN SELECT RAISE(ABORT, 'no'); END")
+    store.record_call(call("a"))
+    running, release = await hold(db, "INSERT INTO calls")
+    flushing = asyncio.create_task(store.flush())
+    await running.wait()
+
+    await cancel(flushing, times)
+    release.set()
+    with caplog.at_level(logging.ERROR), pytest.raises(asyncio.CancelledError):
+        await flushing
+
+    assert [record.exc_info[0] for record in caplog.records if record.exc_info] == [
+        sqlite3.IntegrityError
+    ]
+    sql(db, "DROP TRIGGER refuse")
+    await store.flush()
+    assert written(db) == ["a"]
+
+
+async def test_FR_HLTH_01_1_cancel_while_waiting_for_the_lock_writes_nothing(
+    db: Database, store: StateStore
+) -> None:
+    """AT-PLAT-39: a flush that has not started writing stops at once and keeps the calls."""
+    store.record_call(call("a"))
+    async with db.write():
+        flushing = asyncio.create_task(store.flush())
+        await lock_waiters(db, 1)
+        flushing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(asyncio.shield(flushing), timeout=5)
+
+    assert written(db) == []
+    await store.flush()
+    assert written(db) == ["a"]
+
+
+async def test_FR_PLAT_06_3_concurrent_updates_of_one_job_both_survive(
+    db: Database, store: StateStore
+) -> None:
+    """AT-PLAT-74: two updates of different fields, started together, are both saved."""
+    await store.job_insert(JOB)
+    async with db.write():
+        updates = [
+            asyncio.create_task(store.job_update("job-1", progress=0.75)),
+            asyncio.create_task(store.job_update("job-1", cursor="page-9")),
+        ]
+        await lock_waiters(db, 2)
+    await asyncio.gather(*updates)
+
+    assert await store.job_get("job-1") == replace(JOB, progress=0.75, cursor="page-9")
 
 
 async def test_FR_HLTH_01_1_time_without_a_zone_is_refused(db: Database, store: StateStore) -> None:

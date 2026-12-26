@@ -76,5 +76,5 @@ CREATE TABLE collection_items (name TEXT NOT NULL REFERENCES collections(name) O
   work_id TEXT NOT NULL REFERENCES works(work_id) ON DELETE CASCADE, note TEXT, added_at TEXT NOT NULL,
   PRIMARY KEY (name, work_id));
 
--- sdd: FR-CACHE-34.3
+-- sdd: FR-CACHE-60.3
 CREATE TABLE outbox (outbox_id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, kind TEXT NOT NULL, payload_json TEXT NOT NULL);

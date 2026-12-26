@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 import sqlite3
 from collections.abc import AsyncIterator, Sequence
@@ -19,6 +20,7 @@ MIGRATIONS = Path(__file__).parent / "migrations"
 MIN_SQLITE = (3, 37, 0)
 READERS = 2
 _SCRIPT_NAME = re.compile(r"(\d{4})_.*\.sql")
+_log = logging.getLogger(__name__)
 
 
 class MigrationError(RuntimeError):
@@ -72,24 +74,38 @@ class Migrator:
 
     async def apply(self, conn: aiosqlite.Connection) -> None:
         """Run each missing script in its own transaction, on an autocommit connection."""
+        # Off, or a table rebuild would delete the rows that point to the table. The pragma does
+        # nothing inside a transaction, so it is set here.
         # sdd: FR-PLAT-56.1
-        for number, path in self._scripts():
-            if number <= await _user_version(conn):
-                continue
-            try:
-                await conn.execute("BEGIN IMMEDIATE")
-                # Another process may have applied it while this one waited for the lock.
-                if number > await _user_version(conn):
-                    for statement in _statements(path.read_text(encoding="utf-8")):
-                        await conn.execute(statement)
-                    await conn.execute(f"PRAGMA user_version = {number}")
-                await conn.execute("COMMIT")
-            except BaseException as error:
-                # sdd: FR-PLAT-56.2
-                await conn.rollback()
-                if not isinstance(error, Exception):
-                    raise
-                raise MigrationError(f"migration {path.name} failed: {error}") from error
+        await conn.execute("PRAGMA foreign_keys = OFF")
+        try:
+            for number, path in self._scripts():
+                if number <= await _user_version(conn):
+                    continue
+                try:
+                    await conn.execute("BEGIN IMMEDIATE")
+                    # Another process may have applied it while this one waited for the lock.
+                    if number > await _user_version(conn):
+                        for statement in _statements(path.read_text(encoding="utf-8")):
+                            await conn.execute(statement)
+                        await self._check_foreign_keys(conn)
+                        await conn.execute(f"PRAGMA user_version = {number}")
+                    await conn.execute("COMMIT")
+                except BaseException as error:
+                    # sdd: FR-PLAT-56.2
+                    await conn.rollback()
+                    if not isinstance(error, Exception):
+                        raise
+                    raise MigrationError(f"migration {path.name} failed: {error}") from error
+        finally:
+            await conn.execute("PRAGMA foreign_keys = ON")
+
+    async def _check_foreign_keys(self, conn: aiosqlite.Connection) -> None:
+        # sdd: FR-PLAT-56.2
+        async with conn.execute("PRAGMA foreign_key_check") as cursor:
+            broken = sorted({str(row[0]) async for row in cursor})
+        if broken:
+            raise MigrationError(f"broken foreign keys in table {', '.join(broken)}")
 
 
 class Database:
@@ -105,26 +121,33 @@ class Database:
 
     async def open(self) -> None:
         """Migrate the database and open its connections."""
-        if self._connections:
+        # Checked before the lock too, so that open() inside write() fails and does not hang.
+        self._refuse_if_open()
+        async with self._lock:
+            # Another open() may have finished while this one waited.
+            self._refuse_if_open()
+            # sdd: FR-PLAT-56.4
+            if sqlite3.sqlite_version_info < MIN_SQLITE:
+                found = ".".join(map(str, sqlite3.sqlite_version_info))
+                raise MigrationError(f"SQLite 3.37.0 or newer is required, found {found}")
+            try:
+                writer = await self._connect()
+                await self.migrator.check_version(writer)
+                await self._configure(writer)
+                await self.migrator.apply(writer)
+                for _ in range(READERS):
+                    reader = await self._connect()
+                    await self._configure(reader)
+                    await reader.execute("PRAGMA query_only = ON")
+                    self._readers.put_nowait(reader)
+                self._writer = writer
+            except BaseException:
+                await self._close_connections()
+                raise
+
+    def _refuse_if_open(self) -> None:
+        if self._writer is not None:
             raise RuntimeError("database is already open")
-        # sdd: FR-PLAT-56.4
-        if sqlite3.sqlite_version_info < MIN_SQLITE:
-            found = ".".join(map(str, sqlite3.sqlite_version_info))
-            raise MigrationError(f"SQLite 3.37.0 or newer is required, found {found}")
-        try:
-            writer = await self._connect()
-            await self.migrator.check_version(writer)
-            await self._configure(writer)
-            await self.migrator.apply(writer)
-            for _ in range(READERS):
-                reader = await self._connect()
-                await self._configure(reader)
-                await reader.execute("PRAGMA query_only = ON")
-                self._readers.put_nowait(reader)
-            self._writer = writer
-        except BaseException:
-            await self.close()
-            raise
 
     async def _connect(self) -> aiosqlite.Connection:
         conn = await aiosqlite.connect(self.path, isolation_level=None)
@@ -143,10 +166,13 @@ class Database:
     async def close(self) -> None:
         """Close every connection, after any running write has finished."""
         async with self._lock:
-            self._writer = None
-            self._readers = asyncio.Queue()
-            while self._connections:
-                await self._connections.pop().close()
+            await self._close_connections()
+
+    async def _close_connections(self) -> None:
+        self._writer = None
+        self._readers = asyncio.Queue()
+        while self._connections:
+            await self._connections.pop().close()
 
     async def __aenter__(self) -> Self:
         await self.open()
@@ -402,10 +428,9 @@ class StateStore:
 
         Raises:
             JobNotFoundError: No job has this ID.
-            TypeError: A name is not a field of ``Job``, or is ``job_id``.
+            TypeError: A name is not a field of ``Job``, or is ``job_id``, which Python
+                refuses because it is already an argument.
         """
-        if "job_id" in fields:
-            raise TypeError("job_id cannot be changed")
         # One transaction, so no other write can land between the read and the replacement.
         async with self.db.write() as conn:
             rows = list(await conn.execute_fetchall(f"{_SELECT_JOBS} WHERE job_id = ?", (job_id,)))
@@ -495,17 +520,45 @@ class StateStore:
         )
 
     async def flush(self) -> None:
-        """Write the waiting calls in one transaction. On failure they stay waiting."""
+        """Write the waiting calls in one transaction. On failure they stay waiting.
+
+        Cancelling stops a flush that is still waiting for the database. One that has started
+        writing finishes first and then raises ``CancelledError``; if its write failed, the
+        failure is logged.
+        """
         async with self._flush_lock:
             batch = self._calls[:]
             if not batch:
                 return
-            # sdd: FR-HLTH-01.1
-            async with self.db.write() as conn:
-                await conn.executemany(_INSERT_CALL, batch)
-            # Reached only after the commit, so a failed write removes nothing.
-            # sdd: FR-HLTH-01.2
-            del self._calls[: len(batch)]
+            started = False
+
+            async def write() -> None:
+                nonlocal started
+                # sdd: FR-HLTH-01.1
+                async with self.db.write() as conn:
+                    started = True
+                    await conn.executemany(_INSERT_CALL, batch)
+                # Reached only after the commit, so a failed write removes nothing.
+                # sdd: FR-HLTH-01.2
+                del self._calls[: len(batch)]
+
+            # A task of its own, so that a cancellation cannot come between COMMIT and removal.
+            writing = asyncio.create_task(write())
+            cancelled: asyncio.CancelledError | None = None
+            while not writing.done():
+                try:
+                    await asyncio.wait([writing])  # does not cancel the task when cancelled
+                except asyncio.CancelledError as error:
+                    cancelled = error
+                    # sdd: FR-HLTH-01.1
+                    if not started:
+                        writing.cancel()
+            if cancelled is None:
+                writing.result()
+                return
+            if not writing.cancelled() and (failure := writing.exception()):
+                _log.error("writing calls failed during a cancellation", exc_info=failure)
+            raise cancelled
 
 
 @dataclass(frozen=True)
@@ -539,7 +592,7 @@ class CacheStore:
         if limit < 0:
             raise ValueError(f"limit must not be negative, got {limit}")
         async with self.db.read() as conn:
-            # sdd: FR-CACHE-34.1
+            # sdd: FR-CACHE-60.1
             rows = await conn.execute_fetchall(
                 "SELECT outbox_id, ts, kind, payload_json FROM outbox ORDER BY outbox_id LIMIT ?",
                 (limit,),
@@ -556,7 +609,7 @@ class CacheStore:
             outbox_ids: The IDs of the events that were copied.
         """
         async with self.db.write() as conn:
-            # sdd: FR-CACHE-34.2
+            # sdd: FR-CACHE-60.2
             await conn.executemany(
                 "DELETE FROM outbox WHERE outbox_id = ?",
                 [(outbox_id,) for outbox_id in outbox_ids],

@@ -49,11 +49,11 @@ The server must remember papers, decisions, jobs and source health across restar
 - **FR-HLTH-01.1** When the server flushes recorded calls, the state store shall write every waiting call to the `calls` table.
   - fails: FR-HLTH-01.2
 - **FR-HLTH-01.2** If writing the waiting calls fails, then the state store shall keep them for the next flush.
-- **FR-CACHE-34.1** When the server asks for waiting review events, the cache store shall return the oldest ones first, up to the number asked for, and keep them in the outbox.
+- **FR-CACHE-60.1** When the server asks for waiting review events, the cache store shall return the oldest ones first, up to the number asked for, and keep them in the outbox.
   - fails: none: when nothing waits, the list is empty
-- **FR-CACHE-34.2** When the server confirms that review events were copied, the cache store shall delete those events from the outbox and no others.
+- **FR-CACHE-60.2** When the server confirms that review events were copied, the cache store shall delete those events from the outbox and no others.
   - fails: none: an event that is already gone needs no action
-- **FR-CACHE-34.3** The cache database shall never give a new review event an ID that an earlier review event has had.
+- **FR-CACHE-60.3** The cache database shall never give a new review event an ID that an earlier review event has had.
 - **FR-CACHE-55.1** The cache database shall leave the members of a new collection unpinned by default.
   - priority: should
 
@@ -79,10 +79,18 @@ The server must remember papers, decisions, jobs and source health across restar
 - The outbox table uses `AUTOINCREMENT`. Without it SQLite can reuse the ID of a deleted event, and a repeated delete could then remove an event that was never copied. The owner approved this.
 - `source_health` has a `quota_used` column, because section 5.5 of the design counts calls there. The owner approved this.
 - Changing a job that does not exist is an error. The design does not say, so this was a new decision, and the owner confirmed it.
+- The outbox requirements have the number FR-CACHE-60, which no older table uses. The outbox comes from section 3.5 of the design, and no older requirement covers it.
+- Foreign keys are off while a migration script runs, and the migrator checks them before it commits. Otherwise a script that rebuilds a table would delete the rows that point to it.
 
 ## Undo
 
 No release uses these databases yet. Delete the two files and revert the change.
+
+## Retired
+
+- **FR-CACHE-34.1** replaced by FR-CACHE-60.1: the older table uses FR-CACHE-34 for a different rule, "no answer means keep"
+- **FR-CACHE-34.2** replaced by FR-CACHE-60.2: the older table uses FR-CACHE-34 for a different rule, "no answer means keep"
+- **FR-CACHE-34.3** replaced by FR-CACHE-60.3: the older table uses FR-CACHE-34 for a different rule, "no answer means keep"
 
 ## Jobs
 
@@ -97,9 +105,9 @@ Names come from section 3.5 of `docs/design/LLD-v5.md`. Copy the state schema fr
 
 ### cache-schema: Add the cache database schema
 
-Copy the schema from section 8.1 of `docs/design/LLD-v5.md`. Put AT-PLAT-53 first in the test docstrings, and AT-CACHE-30 for FR-CACHE-34.3.
+Copy the schema from section 8.1 of `docs/design/LLD-v5.md`. Put AT-PLAT-53 first in the test docstrings.
 
-- covers: FR-PLAT-56.5, FR-PLAT-56.7, FR-CACHE-34.3, FR-CACHE-55.1
+- covers: FR-PLAT-56.5, FR-PLAT-56.7, FR-CACHE-60.3, FR-CACHE-55.1
 - files: src/research_mcp/platform/migrations/cache/0001_init.sql, tests/unit/platform/test_cache_schema.py
 - needs: migrator
 - lines: 250
@@ -109,7 +117,7 @@ Copy the schema from section 8.1 of `docs/design/LLD-v5.md`. Put AT-PLAT-53 firs
 
 Add `CacheStore` with `outbox_drain(limit)` and `outbox_delete(outbox_ids)`, and the `OutboxRow` type. The table is in section 8.1 of `docs/design/LLD-v5.md`.
 
-- covers: FR-CACHE-34.1, FR-CACHE-34.2
+- covers: FR-CACHE-60.1, FR-CACHE-60.2
 - files: src/research_mcp/platform/stores.py, tests/unit/platform/test_outbox.py
 - needs: cache-schema, health-store
 - lines: 120

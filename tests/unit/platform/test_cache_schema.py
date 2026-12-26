@@ -177,8 +177,8 @@ async def test_FR_PLAT_56_7_index_follows_a_replaced_chunk(tmp_path: Path) -> No
         await check_index(conn)
 
 
-async def test_FR_CACHE_34_3_event_ids_are_never_reused(tmp_path: Path) -> None:
-    """AT-CACHE-30: a deleted newest event's ID is not given out again, even after a reopen."""
+async def test_FR_CACHE_60_3_event_ids_are_never_reused(tmp_path: Path) -> None:
+    """AT-PLAT-53: a deleted newest event's ID is not given out again, even after a reopen."""
     add = "INSERT INTO outbox (ts, kind, payload_json) VALUES (?, 'review', '{}')"
     used: list[int] = []
 

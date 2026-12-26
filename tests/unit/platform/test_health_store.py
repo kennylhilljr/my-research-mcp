@@ -52,7 +52,7 @@ def store(db: Database) -> StateStore:
 
 
 async def test_FR_PLAT_01_1_new_times_replace_the_earlier_ones(db: Database) -> None:
-    """AT-PLAT-76: the latest saved times of each job come back, also after a reopen."""
+    """AT-PLAT-53: the latest saved times of each job come back, also after a reopen."""
     store = StateStore(db)
     await store.schedule_set("backup", START, LATER)
     await store.schedule_set("digest", START, START)
@@ -66,7 +66,7 @@ async def test_FR_PLAT_01_1_new_times_replace_the_earlier_ones(db: Database) -> 
 
 
 async def test_FR_PLAT_01_1_a_job_that_has_not_run_has_no_last_run(store: StateStore) -> None:
-    """AT-PLAT-76: a missing last run replaces an earlier one rather than keeping it."""
+    """AT-PLAT-53: a missing last run replaces an earlier one rather than keeping it."""
     await store.schedule_set("backup", START, LATER)
     await store.schedule_set("backup", None, START)
 
@@ -77,7 +77,7 @@ async def test_FR_PLAT_01_1_a_job_that_has_not_run_has_no_last_run(store: StateS
 async def test_FR_PLAT_01_1_a_time_without_a_zone_is_refused(
     store: StateStore, position: int
 ) -> None:
-    """AT-PLAT-76: a refused save leaves the earlier times."""
+    """AT-PLAT-53: a refused save leaves the earlier times."""
     await store.schedule_set("backup", START, LATER)
     times = [LATER, LATER]
     times[position] = LATER.replace(tzinfo=None)
@@ -89,14 +89,14 @@ async def test_FR_PLAT_01_1_a_time_without_a_zone_is_refused(
 
 
 async def test_FR_PLAT_01_2_job_with_no_saved_times_is_none(store: StateStore) -> None:
-    """AT-PLAT-76: another job's times are not returned."""
+    """AT-PLAT-53: another job's times are not returned."""
     await store.schedule_set("backup", START, LATER)
 
     assert await store.schedule_get("digest") is None
 
 
 async def test_FR_HLTH_10_1_new_health_replaces_the_earlier_one(db: Database) -> None:
-    """AT-HLTH-10: every field of the latest health comes back, also after a reopen."""
+    """AT-PLAT-53: every field of the latest health comes back, also after a reopen."""
     store = StateStore(db)
     await store.source_health_put(FULL)
     assert await store.source_health_get("arxiv") == FULL
@@ -112,7 +112,7 @@ async def test_FR_HLTH_10_1_new_health_replaces_the_earlier_one(db: Database) ->
 
 
 async def test_FR_HLTH_10_1_a_time_without_a_zone_is_refused(store: StateStore) -> None:
-    """AT-HLTH-10: a refused save leaves the earlier health."""
+    """AT-PLAT-53: a refused save leaves the earlier health."""
     await store.source_health_put(FULL)
 
     with pytest.raises(ValueError, match="time zone"):
@@ -122,14 +122,14 @@ async def test_FR_HLTH_10_1_a_time_without_a_zone_is_refused(store: StateStore) 
 
 
 async def test_FR_HLTH_10_2_source_with_no_saved_health_is_none(store: StateStore) -> None:
-    """AT-HLTH-10: another source's health is not returned."""
+    """AT-PLAT-53: another source's health is not returned."""
     await store.source_health_put(FULL)
 
     assert await store.source_health_get("openalex") is None
 
 
 async def test_FR_HLTH_11_1_list_returns_every_source(store: StateStore) -> None:
-    """AT-HLTH-11: nothing saved gives an empty list; otherwise every row, by source name."""
+    """AT-PLAT-53: nothing saved gives an empty list; otherwise every row, by source name."""
     assert await store.source_health_list() == []
     other = SourceHealth("openalex", "ok", LATER, last_probe_ok=True)
     third = SourceHealth("brave", "disabled", START, enabled=False)

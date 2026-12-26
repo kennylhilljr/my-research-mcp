@@ -12,6 +12,7 @@ Changes to the stores (M0-08), made before any database exists, so migration 000
 - `source_health` gains `quota_used` (10.1), which section 5.5 already counted against.
 - `CacheStore.outbox_delete` is named, and `outbox_drain` only reads (3.5).
 - The `recursive_triggers=ON` pragma is listed (3.5). Without it, `INSERT OR REPLACE` on `chunks` leaves old text in the search index.
+- The Migrator turns foreign keys off around each script and checks them before the commit (3.5).
 
 LLD v2 still describes the rest of M0. For M0-08 this version wins.
 
@@ -21,7 +22,7 @@ Three M1 sources in a new `reference` group: `loc.py`, `open_library.py`, `wikip
 
 ## Earlier changes (v3)
 
-Owner decisions of 2026-10-19, second round ([ADR 0012](../adr/0012-domain-neutral-scope-keep-v1-endpoints-web-search-sources.md)). All of it lands in M1 or later; **sections 1 to 6 as used by M0, and the M0 work breakdown (12.3), are unchanged.** The running M0 plan (`.orchestration/plan-m0.json`) still cites LLD v2 and TEST-PLAN v2, whose M0 content is identical to this version.
+Owner decisions of 2026-10-19, second round ([ADR 0012](../adr/0012-domain-neutral-scope-keep-v1-endpoints-web-search-sources.md)). All of it lands in M1 or later; **sections 1 to 6 as used by M0, and the M0 work breakdown (12.3), are unchanged.** The running M0 plan (`.orchestration/plan-m0.json`) still cites LLD v2 and TEST-PLAN v2, whose M0 content is identical to LLD v3.
 
 - Four web-search sources in a new `web` group, a Google sign-in provider, and the site-set, docs-site and fallback design (new section 5.5; layout in 1).
 - Settings: `web.*`, `site_sets.*`, web caps, Vertex instances, Programmable Search engine id (2).
@@ -300,6 +301,7 @@ class HttpClient(HttpPort):
 - `Database(path)` holds one `aiosqlite` connection for writes, serialized through an `asyncio.Lock`, and a small pool for reads. Pragmas: `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`, `recursive_triggers=ON`.
 - `Migrator` applies `migrations/<db>/NNNN_*.sql` in order.
   - Each script runs inside an explicit `BEGIN IMMEDIATE` and `COMMIT` that the Migrator issues itself. It never uses `executescript`, which commits implicitly.
+  - Foreign keys are off while a script runs, because the pragma does nothing inside a transaction and a table rebuild would delete the rows that point to it. `PRAGMA foreign_key_check` must find nothing before the `COMMIT`.
   - It sets `PRAGMA user_version` and refuses to open a database whose `user_version` is newer than the newest migration.
   - At start it asserts `sqlite3.sqlite_version_info >= (3, 37, 0)`.
 - Migration `.sql` files ship as package data. M0-01 configures this in `pyproject.toml`.
@@ -309,7 +311,7 @@ class HttpClient(HttpPort):
   - `schedule_get(job)`, `schedule_set(job, last_run_at, next_due_at)`;
   - `source_health_get(source)`, `source_health_list()`, `source_health_put(row)`;
   - `CacheStore.outbox_drain(limit) -> list[OutboxRow]`, which leaves the rows in place, and `outbox_delete(outbox_ids)`, which removes them after the copy (the rest of `CacheStore` arrives in M2 as `services/*` repositories).
-- **Cross-database events.** `documents.decided_*` in `cache.db` is authoritative. Each lifecycle transition also writes a row to `cache.db.outbox` in the same transaction. A drainer reads outbox rows, copies them to `state.db.review_events` and then deletes them by ID, so a stop in between can copy an event twice but never lose it, and neither database needs a transaction that spans both.
+- **Cross-database events.** `documents.decided_*` in `cache.db` is authoritative. Each lifecycle transition also writes a row to `cache.db.outbox` in the same transaction. A drainer reads outbox rows, copies them to `state.db.review_events` and then deletes them by ID, so a process that stops in between can copy an event twice but never lose it (after a power loss `synchronous=NORMAL` can also drop the newest commits, which the drainer's design must settle), and neither database needs a transaction that spans both.
 
 ### 3.6 Workers and jobs
 
@@ -1126,7 +1128,7 @@ Each unit is one ECC work unit: one branch, its listed files, and its acceptance
 | M0-05 | Secrets and Keychain provider | 3.1 | `platform/secrets.py`, `tests/unit/platform/test_secrets.py` | M0-04 | high |
 | M0-06 | Redaction and structured logging | 3.2 | `platform/redact.py`, `platform/logging.py`, `tests/unit/platform/test_redact.py`, `tests/unit/platform/test_logging.py`, `tests/security/test_no_secret_in_logs.py` | M0-05 | high |
 | M0-07 | Async HTTP client, rate limits and downloader | 3.3, 3.4 | `platform/http.py`, `platform/download.py`, `platform/ratelimit.py`, `tests/unit/platform/test_http.py`, `tests/unit/platform/test_ratelimit.py`, `tests/unit/platform/test_downloader.py`, `tests/security/test_scoped_credentials.py` | M0-03, M0-06 | high |
-| M0-08 | Stores and migrations | 3.5, 8.1, 10.1 | `platform/stores.py`, `platform/migrations/state/0001_init.sql`, `platform/migrations/cache/0001_init.sql`, `tests/unit/platform/test_stores.py` | M0-03 | high |
+| M0-08 | Stores and migrations | 3.5, 8.1, 10.1 | `platform/stores.py`, `platform/migrations/state/0001_init.sql`, `platform/migrations/cache/0001_init.sql`, `tests/unit/platform/test_{stores,cache_schema,state_store,health_store,outbox}.py` | M0-03 | high |
 | M0-09 | Source contract, registry and conformance suite | 4 (`sources/base.py`), 5.1, 5.2 | `sources/base.py`, `sources/registry.py`, `testing/adapters.py`, `tests/sources/conftest.py`, `tests/sources/test_conformance.py`, `tests/unit/sources/test_registry.py`, `tests/unit/sources/test_adapter_imports.py` | M0-02, M0-07 | high |
 | M0-10 | arXiv adapter | 4, 5.2 | `sources/arxiv.py`, `tests/sources/arxiv/fixtures/*`, `tests/sources/arxiv/test_arxiv.py` | M0-09 | medium |
 | M0-11 | Crossref adapter | 4, 5.2 | `sources/crossref.py`, `tests/sources/crossref/fixtures/*`, `tests/sources/crossref/test_crossref.py` | M0-09 | medium |

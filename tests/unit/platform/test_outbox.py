@@ -47,17 +47,17 @@ async def _add(db: Database, *outbox_ids: int) -> None:
             )
 
 
-async def test_FR_CACHE_34_1_the_oldest_events_come_first_up_to_the_limit(
+async def test_FR_CACHE_60_1_the_oldest_events_come_first_up_to_the_limit(
     db: Database, store: CacheStore
 ) -> None:
-    """AT-CACHE-30: inserted out of order, the two oldest come back in order, whole."""
+    """AT-PLAT-53: inserted out of order, the two oldest come back in order, whole."""
     await _add(db, 3, 1, 2)
 
     assert await store.outbox_drain(2) == [_event(1), _event(2)]
 
 
-async def test_FR_CACHE_34_1_reading_keeps_the_events(db: Database, store: CacheStore) -> None:
-    """AT-CACHE-30: a second read returns the same events, also after a reopen."""
+async def test_FR_CACHE_60_1_reading_keeps_the_events(db: Database, store: CacheStore) -> None:
+    """AT-PLAT-53: a second read returns the same events, also after a reopen."""
     await _add(db, 1, 2)
     first = await store.outbox_drain(10)
     await db.close()
@@ -67,28 +67,28 @@ async def test_FR_CACHE_34_1_reading_keeps_the_events(db: Database, store: Cache
     assert await store.outbox_drain(10) == first
 
 
-async def test_FR_CACHE_34_1_nothing_is_returned_when_nothing_is_asked_or_waiting(
+async def test_FR_CACHE_60_1_nothing_is_returned_when_nothing_is_asked_or_waiting(
     db: Database, store: CacheStore
 ) -> None:
-    """AT-CACHE-30: an empty outbox and a limit of zero both give an empty list."""
+    """AT-PLAT-53: an empty outbox and a limit of zero both give an empty list."""
     assert await store.outbox_drain(10) == []
     await _add(db, 1)
 
     assert await store.outbox_drain(0) == []
 
 
-async def test_FR_CACHE_34_1_a_negative_limit_is_refused(db: Database, store: CacheStore) -> None:
-    """AT-CACHE-30: SQLite reads a negative limit as no limit, so it must not reach it."""
+async def test_FR_CACHE_60_1_a_negative_limit_is_refused(db: Database, store: CacheStore) -> None:
+    """AT-PLAT-53: SQLite reads a negative limit as no limit, so it must not reach it."""
     await _add(db, 1)
 
     with pytest.raises(ValueError, match="limit"):
         await store.outbox_drain(-1)
 
 
-async def test_FR_CACHE_34_2_only_the_confirmed_events_are_deleted(
+async def test_FR_CACHE_60_2_only_the_confirmed_events_are_deleted(
     db: Database, store: CacheStore
 ) -> None:
-    """AT-CACHE-30: the named events are gone after a reopen and every other one stays."""
+    """AT-PLAT-53: the named events are gone after a reopen and every other one stays."""
     await _add(db, 1, 2, 3, 4)
 
     await store.outbox_delete([3, 1, 99])
@@ -98,10 +98,10 @@ async def test_FR_CACHE_34_2_only_the_confirmed_events_are_deleted(
     assert await store.outbox_drain(10) == [_event(2), _event(4)]
 
 
-async def test_FR_CACHE_34_2_confirming_nothing_deletes_nothing(
+async def test_FR_CACHE_60_2_confirming_nothing_deletes_nothing(
     db: Database, store: CacheStore
 ) -> None:
-    """AT-CACHE-30: an empty confirmation leaves the outbox alone."""
+    """AT-PLAT-53: an empty confirmation leaves the outbox alone."""
     await _add(db, 1, 2)
 
     await store.outbox_delete([])

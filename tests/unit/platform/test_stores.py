@@ -1,11 +1,13 @@
 """Tests for opening databases and applying migrations."""
 
 import asyncio
+import contextlib
 import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import aiosqlite
 import pytest
 
 from research_mcp.platform.stores import MIGRATIONS, Database, MigrationError, Migrator
@@ -74,6 +76,51 @@ async def test_FR_PLAT_56_2_failing_script_is_undone_and_named(tmp_path: Path) -
     assert query(tmp_path / "test.db", "PRAGMA user_version") == [(1,)]
 
 
+PARENT_AND_CHILD = """CREATE TABLE parent (id INTEGER PRIMARY KEY);
+CREATE TABLE child (p REFERENCES parent(id) ON DELETE CASCADE);
+INSERT INTO parent VALUES (1); INSERT INTO child VALUES (1);"""
+
+
+async def test_FR_PLAT_56_1_table_rebuild_keeps_the_child_rows(tmp_path: Path) -> None:
+    """AT-PLAT-50: rebuilding a parent table deletes no row that points to it."""
+    rebuild = """CREATE TABLE new_parent (id INTEGER PRIMARY KEY, extra TEXT);
+    INSERT INTO new_parent (id) SELECT id FROM parent; DROP TABLE parent;
+    ALTER TABLE new_parent RENAME TO parent;"""
+    async with database(tmp_path, m0001=PARENT_AND_CHILD):
+        pass
+    async with database(tmp_path, m0002=rebuild) as db:
+        assert await pragmas(db, "foreign_keys") == [1] * 3
+
+    assert query(tmp_path / "test.db", "SELECT p FROM child") == [(1,)]
+    assert query(tmp_path / "test.db", "PRAGMA user_version") == [(2,)]
+
+
+async def test_FR_PLAT_56_2_broken_reference_is_undone_and_named(tmp_path: Path) -> None:
+    """AT-PLAT-50: a script that leaves a row pointing nowhere is rolled back."""
+    db = database(tmp_path, m0001=PARENT_AND_CHILD, m0002="DELETE FROM parent;")
+
+    with pytest.raises(MigrationError, match=r"0002_x\.sql.*\bchild\b"):
+        await db.open()
+
+    assert query(tmp_path / "test.db", "SELECT id FROM parent") == [(1,)]
+    assert query(tmp_path / "test.db", "SELECT p FROM child") == [(1,)]
+    assert query(tmp_path / "test.db", "PRAGMA user_version") == [(1,)]
+
+
+@pytest.mark.parametrize("script", ["CREATE TABLE t (v);", "INSERT INTO nope VALUES (1);"])
+async def test_FR_PLAT_56_2_foreign_keys_are_on_again_after_a_script(
+    tmp_path: Path, script: str
+) -> None:
+    """AT-PLAT-50: the connection gets foreign keys back whether or not the script fails."""
+    migrator = database(tmp_path, m0001=script).migrator
+    async with aiosqlite.connect(tmp_path / "test.db", isolation_level=None) as conn:
+        await conn.execute("PRAGMA foreign_keys = ON")
+        with contextlib.suppress(MigrationError):
+            await migrator.apply(conn)
+        async with conn.execute("PRAGMA foreign_keys") as cursor:
+            assert await cursor.fetchone() == (1,)
+
+
 async def test_FR_PLAT_56_3_newer_database_is_refused_untouched(tmp_path: Path) -> None:
     """AT-PLAT-51: a database newer than the code fails, naming both versions."""
     query(tmp_path / "test.db", "PRAGMA user_version = 7")
@@ -106,7 +153,7 @@ def schema(path: Path) -> set[tuple[object, ...]]:
 
 
 async def test_FR_PLAT_56_6_state_schema_matches_the_design(tmp_path: Path) -> None:
-    """AT-PLAT-50: the first state migration creates what LLD 10.1 lists."""
+    """AT-PLAT-53: the first state migration creates what LLD 10.1 lists."""
     section = LLD.read_text(encoding="utf-8").split("### 10.1 state.db schema")[1]
     with closing(sqlite3.connect(tmp_path / "design.db")) as conn:
         conn.executescript(section.split("```sql")[1].split("```")[0])
@@ -119,7 +166,7 @@ async def test_FR_PLAT_56_6_state_schema_matches_the_design(tmp_path: Path) -> N
 
 
 async def test_NFR_03_1_state_database_has_no_credential_value_column(tmp_path: Path) -> None:
-    """AT-PLAT-50: the state database holds credential metadata only."""
+    """AT-PLAT-53: the state database holds credential metadata only."""
     async with Database(tmp_path / "state.db", STATE):
         pass
 
@@ -144,6 +191,37 @@ async def test_FR_PLAT_05_1_every_connection_uses_wal_and_foreign_keys(tmp_path:
     async with database(tmp_path) as db:
         assert await pragmas(db, "journal_mode") == ["wal"] * 3
         assert await pragmas(db, "foreign_keys") == [1] * 3
+
+
+async def test_FR_PLAT_05_1_second_open_at_the_same_time_is_refused(tmp_path: Path) -> None:
+    """AT-PLAT-52: of two opens at once, one succeeds and the database is usable."""
+    db = database(tmp_path, m0001="CREATE TABLE t (v);")
+
+    results = await asyncio.gather(db.open(), db.open(), return_exceptions=True)
+
+    assert sorted(map(repr, results)) == ["None", "RuntimeError('database is already open')"]
+    assert await pragmas(db, "foreign_keys") == [1] * 3
+    await asyncio.wait_for(db.close(), timeout=5)
+
+
+async def test_FR_PLAT_05_1_close_during_an_open_waits_for_it(tmp_path: Path) -> None:
+    """AT-PLAT-52: close() started during open() ends closed, and open() works again."""
+    db = database(tmp_path)
+
+    await asyncio.wait_for(asyncio.gather(db.open(), db.close()), timeout=5)
+
+    with pytest.raises(RuntimeError, match="not open"):
+        async with db.write():
+            pass
+    async with db:
+        assert await pragmas(db, "foreign_keys") == [1] * 3
+
+
+async def test_FR_PLAT_05_1_open_inside_a_write_is_refused(tmp_path: Path) -> None:
+    """AT-PLAT-52: opening an open database fails at once, even while it is being written."""
+    async with database(tmp_path) as db, db.write():
+        with pytest.raises(RuntimeError, match="already open"):
+            await asyncio.wait_for(db.open(), timeout=5)
 
 
 async def test_FR_PLAT_05_2_second_write_waits_for_the_first(tmp_path: Path) -> None:
