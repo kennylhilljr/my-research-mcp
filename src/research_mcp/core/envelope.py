@@ -27,6 +27,7 @@ class SourceStatus(BaseModel, defer_build=True):
 
 
 class Untrusted(BaseModel, defer_build=True):
+    # sdd: FR-PLAT-25.1
     untrusted: Literal[True] = True
     source: str
     content: str
@@ -34,6 +35,7 @@ class Untrusted(BaseModel, defer_build=True):
 
 class ToolResult[T](BaseModel, defer_build=True):
     data: T
+    # sdd: FR-PLAT-30.1
     source_status: list[SourceStatus] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     next_cursor: str | None = None

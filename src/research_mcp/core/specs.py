@@ -77,6 +77,7 @@ class SourcePolicy:
             for host in self.hosts
         ):
             raise ValueError("Policy hosts must be nonempty host names")
+        # sdd: FR-SRC-01.1
         if self.auth and any(
             urlsplit(origin).hostname not in {host.lower() for host in self.hosts}
             for origin in self.auth.origins

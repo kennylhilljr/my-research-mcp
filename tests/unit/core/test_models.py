@@ -14,7 +14,7 @@ def auth(origin="https://api.example.test"):
     return AuthSpec(("TEST_KEY",), True, "header", "X-Key", (origin,), "https://example.test")
 
 
-def test_policy_validation_and_immutability():
+def test_FR_SRC_01_1_policy_validation_and_immutability():
     """AT-PLAT-06: Policies validate rates, bounds, credential origins and enums."""
     policy = SourcePolicy("test", frozenset({"api.example.test"}), auth(), RateSpec(1), 10, 1024)
     assert policy.rate.concurrency == 2
@@ -45,7 +45,7 @@ def test_policy_validation_and_immutability():
         SourcePolicy("test", frozenset({"api.example.test"}), None, RateSpec(1), 0, 1024)
 
 
-def test_search_bounds():
+def test_FR_SRCH_01_1_search_bounds():
     """AT-PLAT-06: Search filters reject out-of-bounds and reversed years."""
     from research_mcp.core.models import SearchFilters, SearchRequest
 

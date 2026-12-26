@@ -10,7 +10,7 @@ from research_mcp.core import ids
 
 
 class IdentifierTests(unittest.TestCase):
-    def test_doi(self):
+    def test_FR_SRCH_10_1_and_FR_SRCH_10_6_doi(self):
         """AT-SRCH-10: Prefixes, resolvers, case and punctuation normalize."""
         for value in [
             "10.1145/ABC",
@@ -57,7 +57,7 @@ class IdentifierTests(unittest.TestCase):
             with self.assertRaises(ids.IdentifierError):
                 ids.normalize_doi(value)
 
-    def test_arxiv(self):
+    def test_FR_SRCH_10_2_and_FR_SRCH_10_6_arxiv(self):
         """AT-SRCH-11: Versions remain separate for modern and old arXiv IDs."""
         for value in [
             "2410.18291v1",
@@ -81,7 +81,7 @@ class IdentifierTests(unittest.TestCase):
             with self.assertRaises(ids.IdentifierError):
                 ids.normalize_arxiv(value)
 
-    def test_canonical_forms(self):
+    def test_FR_SRCH_10_3_and_FR_SRCH_10_6_canonical_forms(self):
         """AT-SRCH-12: All remaining scholarly identifier forms are canonical."""
         cases = [
             (ids.normalize_pmid, "pmid:12345", "12345"),
@@ -127,7 +127,7 @@ class IdentifierTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ids.IdentifierError):
                 ids.normalize_handle(value)
 
-    def test_url(self):
+    def test_FR_SRCH_10_4_and_FR_SRCH_10_6_url(self):
         """AT-SRCH-13: URL cleanup preserves path case and meaningful query data."""
         self.assertEqual(
             ids.normalize_url(
@@ -167,7 +167,7 @@ class IdentifierTests(unittest.TestCase):
             with self.assertRaises(ids.IdentifierError):
                 ids.normalize_url(value)
 
-    def test_detection(self):
+    def test_FR_SRCH_10_5_and_FR_SRCH_13_1_detection(self):
         """AT-SRCH-14: Detect prefixes, hosts and shapes while rejecting filenames."""
         cases = [
             ("doi:10.1234/ABC", "doi", "10.1234/abc"),
@@ -233,7 +233,7 @@ class IdentifierTests(unittest.TestCase):
         digest=st.integers(0, 2**160 - 1),
         version_number=st.integers(1, 1000),
     )
-    def test_properties(self, number, digest, version_number):
+    def test_FR_SRCH_10_7_properties(self, number, digest, version_number):
         """AT-SRCH-15: Generated inputs are idempotent and whitespace/case stable."""
         n = str(number)
         cases = [
@@ -275,7 +275,7 @@ class IdentifierTests(unittest.TestCase):
             "https://example.org/Case?x=" + n,
         )
 
-    def test_title_key(self):
+    def test_FR_SRCH_12_1_title_key(self):
         """AT-SRCH-16: Titles use NFKC, casefold, punctuation and fixed stop words."""
         self.assertEqual(ids.title_key("The Ａrt of STRAẞE: A Study!"), "art strasse study")
         self.assertEqual(

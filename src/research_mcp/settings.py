@@ -31,6 +31,7 @@ class ServerSettings(Section):
     port: int = Field(default=7319, ge=1, le=65535)
     token: str = Field(default="keychain:research-mcp/DAEMON_TOKEN")
 
+    # sdd: FR-PLAT-03.1
     @field_validator("host")
     @classmethod
     def loopback_only(cls, value: str) -> str:
@@ -54,6 +55,7 @@ class ServerSettings(Section):
 
 
 class PathSettings(Section):
+    # sdd: FR-PLAT-09.1
     state_dir: Path = Path("~/Library/Application Support/research-mcp")
     data_dir: Path = Path("~/Library/Application Support/research-mcp/cache")
     model_cache_dir: Path = Path("~/Library/Caches/research-mcp/models")
@@ -67,6 +69,7 @@ class PathSettings(Section):
             raise ValueError("directory paths must be absolute")
         return Path(os.path.normpath(value))
 
+    # sdd: FR-PLAT-09.3
     @field_validator("state_dir", "data_dir")
     @classmethod
     def durable_location(cls, value: Path) -> Path:
@@ -94,6 +97,7 @@ class PathSettings(Section):
             _private_directory(directory)
 
 
+# sdd: FR-PLAT-09.2
 def _private_directory(path: Path) -> None:
     """Give newly created intermediate directories the same private mode."""
     if not path.parent.exists():
@@ -105,6 +109,7 @@ def _private_directory(path: Path) -> None:
 class ContactSettings(Section):
     email: str | None = None
 
+    # sdd: FR-SRC-11.1
     @field_validator("email")
     @classmethod
     def real_contact(cls, value: str | None) -> str | None:
@@ -145,6 +150,7 @@ class FederationSettings(Section):
 
 
 class CacheSettings(Section):
+    # sdd: FR-CACHE-30.1
     retention_days: PositiveInt = 120
     review_lead_days: int = Field(default=3, ge=0)
     review_time_local: ClockTime = "09:00"
@@ -217,6 +223,7 @@ class Settings(BaseSettings):
     """Load TOML and nested environment overrides when explicitly instantiated."""
 
     model_config = SettingsConfigDict(
+        # sdd: FR-PLAT-08.2
         env_prefix="RESEARCH_MCP_",
         env_nested_delimiter="__",
         extra="forbid",
@@ -263,6 +270,7 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # sdd: FR-PLAT-08.1
         return (
             init_settings,
             env_settings,

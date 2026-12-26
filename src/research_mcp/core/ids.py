@@ -27,6 +27,7 @@ def _prefix(s: str, prefix: str) -> str:
     return re.sub(rf"^(?:{prefix}):\s*", "", _text(s), flags=re.I)
 
 
+# sdd: FR-SRCH-10.6
 def _match(s: str, pattern: str) -> str:
     if not re.fullmatch(pattern, s, flags=re.ASCII):
         raise IdentifierError("Invalid identifier form")
@@ -73,6 +74,7 @@ def _resolver(
     return path
 
 
+# sdd: FR-SRCH-10.1, FR-SRCH-10.7
 def normalize_doi(s: str) -> str:
     # A trailing slash can belong to the DOI suffix, as in the bare form.
     value = _resolver(
@@ -96,6 +98,7 @@ def _reject_unicode_space(value: str) -> None:
         raise IdentifierError("Invalid identifier form")
 
 
+# sdd: FR-SRCH-10.2
 def normalize_arxiv(s: str) -> tuple[str, int | None]:
     value = _resolver(_prefix(s, "arxiv"), {"arxiv.org", "www.arxiv.org"}, r"^(abs|pdf)/")
     value = re.sub(r"\.pdf$", "", value, flags=re.I)
@@ -161,6 +164,7 @@ def normalize_nct(s: str) -> str:
     return "NCT" + _match(value, r"\d{8}")
 
 
+# sdd: FR-SRCH-10.3
 def normalize_rfc(s: str) -> str:
     value = _resolver(
         _prefix(s, "rfc"),
@@ -198,6 +202,7 @@ def normalize_github(s: str) -> str:
     return _match(value, r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/[a-z0-9_.-]+")
 
 
+# sdd: FR-SRCH-10.4
 def normalize_url(s: str) -> str:
     parts = _url(_prefix(s, "url"))
     scheme = parts.scheme.lower()
@@ -239,6 +244,7 @@ _NORMALIZERS = {
 }
 
 
+# sdd: FR-SRCH-10.5, FR-SRCH-13.1
 def parse_any(s: str) -> Identifier:
     value = _text(s)
     if "://" not in value and (
@@ -309,6 +315,7 @@ _STOP_WORDS = frozenset(
 )
 
 
+# sdd: FR-SRCH-12.1
 def title_key(title: str) -> str:
     value = unicodedata.normalize("NFKC", title).casefold()
     value = "".join(" " if unicodedata.category(c).startswith("P") else c for c in value)

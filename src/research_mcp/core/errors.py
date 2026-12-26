@@ -6,6 +6,7 @@ from research_mcp.core.context import correlation_id as current_correlation_id
 
 
 class ErrorCode(StrEnum):
+    # sdd: FR-PLAT-32.1
     INVALID_ARGUMENT = "invalid_argument"
     NOT_FOUND = "not_found"
     UNCONFIGURED = "unconfigured"
@@ -29,6 +30,7 @@ class ToolError(Exception):
         retryable: bool = False,
         correlation_id: str | None = None,
     ) -> None:
+        # sdd: FR-PLAT-32.2
         super().__init__(message)
         self.code = ErrorCode(code)
         self.message = message
@@ -48,6 +50,7 @@ class HttpError(ToolError):
         retry_after_ms: int | None = None,
         detail: str | None = None,
     ) -> None:
+        # sdd: FR-PLAT-32.3
         super().__init__(
             code,
             "Upstream request failed",
