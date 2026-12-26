@@ -1,0 +1,6 @@
+{
+  "setup": ["uv sync --frozen"],
+  "test": "uv run --offline pytest -q --junitxml=junit.xml",
+  "test_files": "uv run --offline pytest -q --junitxml=junit.xml {files}",
+  "report": "junit.xml"
+}

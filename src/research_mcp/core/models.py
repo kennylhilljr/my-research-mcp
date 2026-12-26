@@ -86,6 +86,7 @@ class WorkRecord(BaseModel, defer_build=True):
 
 
 class SearchFilters(BaseModel, defer_build=True):
+    # sdd: FR-SRCH-01.1
     year_from: int | None = Field(default=None, ge=1800, le=2100)
     year_to: int | None = Field(default=None, ge=1800, le=2100)
     work_type: str | None = None

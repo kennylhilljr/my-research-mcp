@@ -60,6 +60,7 @@ def _raw_size(payload: dict[str, Any]) -> int:
     return len(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
 
 
+# sdd: FR-PLAT-30.2
 def _longest[T](
     payload: dict[str, Any],
     set_length: Callable[[int], None],
@@ -166,6 +167,7 @@ def fit[T](result: ToolResult[T], limit_bytes: int = 64 * 1024) -> ToolResult[T]
     value = fits()
     if value is not None:
         return value
+    # sdd: FR-PLAT-30.3
     raise ToolError(ErrorCode.TOO_LARGE, "Required result fields exceed the response budget")
 
 
@@ -180,6 +182,7 @@ def _b64decode(value: str) -> bytes:
     return decoded
 
 
+# sdd: FR-SRCH-06.1
 def encode_cursor(payload: dict[str, JsonValue], key: bytes) -> str:
     """Sign a JSON object using the caller's daemon-derived key."""
     if not key:
@@ -189,6 +192,7 @@ def encode_cursor(payload: dict[str, JsonValue], key: bytes) -> str:
     return f"{_b64encode(body)}.{_b64encode(tag)}"
 
 
+# sdd: FR-SRCH-06.2
 def decode_cursor(cursor: str, key: bytes) -> dict[str, JsonValue]:
     """Reject malformed, modified and foreign-daemon cursors uniformly."""
     if not key:

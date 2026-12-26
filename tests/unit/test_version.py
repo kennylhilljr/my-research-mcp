@@ -27,7 +27,7 @@ def _names(requirements: list[str]) -> set[str]:
     return {canonicalize_name(Requirement(text).name) for text in requirements}
 
 
-def test_version_is_3x_and_matches_metadata() -> None:
+def test_FR_PLAT_58_version_is_3x_and_matches_metadata() -> None:
     """AT-PLAT-01: package version is 3.x and matches pyproject and installed metadata."""
     assert __version__.split(".")[0] == "3"
     assert research_mcp.__version__ == __version__
@@ -35,7 +35,7 @@ def test_version_is_3x_and_matches_metadata() -> None:
     assert version("research-mcp") == __version__
 
 
-def test_ci_script_is_executable_bash() -> None:
+def test_FR_PLAT_52_1_ci_script_is_executable_bash() -> None:
     """AT-PLAT-02: tools/ci.sh exists, is executable and starts with #!/usr/bin/env bash."""
     script = REPO / "tools" / "ci.sh"
     assert script.is_file()
@@ -44,7 +44,7 @@ def test_ci_script_is_executable_bash() -> None:
     assert script.read_text(encoding="utf-8").splitlines()[0] == "#!/usr/bin/env bash"
 
 
-def test_heavy_dependencies_are_extras() -> None:
+def test_FR_PLAT_51_1_heavy_dependencies_are_extras() -> None:
     """AT-PLAT-04: pyproject declares extras pdf and embeddings; base excludes heavy deps."""
     project = _pyproject()["project"]
     extras = project["optional-dependencies"]
