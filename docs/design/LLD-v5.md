@@ -9,7 +9,7 @@
 Changes to the stores (M0-08), made before any database exists, so migration 0001 is edited in place:
 
 - `outbox.outbox_id` is `AUTOINCREMENT` (8.1). SQLite then never gives a new event the ID of a deleted one, so a repeated delete cannot remove an event that was not copied.
-- `source_health` gains `quota_used` (10.1), which section 5.5 already counted against.
+- Section 5.5 counts web calls in `calls_today`, the column that exists (10.1). It named a `quota_used` column that no table had.
 - `CacheStore.outbox_delete` is named, and `outbox_drain` only reads (3.5).
 - The `recursive_triggers=ON` pragma is listed (3.5). Without it, `INSERT OR REPLACE` on `chunks` leaves old text in the search index.
 - The Migrator turns foreign keys off around each script and checks them before the commit (3.5).
@@ -589,7 +589,7 @@ A `docs_site` instance has `allowed_hosts`, `path_prefixes`, and either `sitemap
 - `auto` selection never includes `web`, because `federation.default_groups` excludes it.
 - When a caller names the group (or more than one web source) and `web.strategy == "fallback"`, the web sources run one at a time in `web.order`, skipping any whose status is `disabled`, `unconfigured`, `budget_exhausted`, `rate_limited` or `down`. The first that returns at least one result without error ends the chain; the others report `state="not_needed"`. Non-web sources in the same call still fan out in parallel, and the web chain shares the overall deadline.
 - With `strategy == "all"`, web sources fan out like any other group.
-- Each call to a web source counts against its cap in `StateStore` (`quota_used` in `source_health`); at the cap the source reports `budget_exhausted(reset=next local midnight)`.
+- Each call to a web source counts against its cap in `StateStore` (`calls_today` in `source_health`); at the cap the source reports `budget_exhausted(reset=next local midnight)`.
 
 ## 6. Identity
 
@@ -926,7 +926,7 @@ CREATE TABLE call_rollups (hour TEXT NOT NULL, source TEXT NOT NULL, calls INTEG
 CREATE TABLE source_health (source TEXT PRIMARY KEY, state TEXT NOT NULL, reason TEXT, fix_hint TEXT,
   last_probe_at TEXT, last_probe_ok INTEGER, consecutive_failures INTEGER NOT NULL DEFAULT 0,
   rate_limited_until TEXT, budget_reset_at TEXT, quota_remaining TEXT, quota_reset TEXT,
-  quota_used INTEGER NOT NULL DEFAULT 0, baseline_p95_ms INTEGER, calls_today INTEGER NOT NULL DEFAULT 0, api_version_seen TEXT,
+  baseline_p95_ms INTEGER, calls_today INTEGER NOT NULL DEFAULT 0, api_version_seen TEXT,
   enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
 CREATE TABLE credentials (name TEXT PRIMARY KEY, service TEXT NOT NULL, required_by TEXT NOT NULL,
   fingerprint TEXT, keychain_modified_at TEXT, expires_at TEXT, rotate_by TEXT,

@@ -77,7 +77,7 @@ The server must remember papers, decisions, jobs and source health across restar
 - Calls that could not be written are kept in memory for the next flush. The design did not say what happens here, and the owner confirmed this.
 - Reading the outbox does not delete anything. `outbox_drain` returns events, and a second method, `outbox_delete`, removes them after the copy. If the server stops between the two, an event is copied twice and never lost. The design names only `outbox_drain`, so this was a new decision, and the owner confirmed it.
 - The outbox table uses `AUTOINCREMENT`. Without it SQLite can reuse the ID of a deleted event, and a repeated delete could then remove an event that was never copied. The owner approved this.
-- `source_health` has a `quota_used` column, because section 5.5 of the design counts calls there. The owner approved this.
+- Calls to a web source are counted in `calls_today`. An earlier design named a `quota_used` column that would hold the same count. The owner approved leaving it out.
 - Changing a job that does not exist is an error. The design does not say, so this was a new decision, and the owner confirmed it.
 - The outbox requirements have the number FR-CACHE-60, which no older table uses. The outbox comes from section 3.5 of the design, and no older requirement covers it.
 - Foreign keys are off while a migration script runs, and the migrator checks them before it commits. Otherwise a script that rebuilds a table would delete the rows that point to it.
